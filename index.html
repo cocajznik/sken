@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14181b">
+<title>3D sken – focení</title>
+<style>
+:root{--bg:#14181b;--panel:#1f2529;--line:#36403f;--text:#eef2f0;--muted:#a3aeab;--ok:#4cc38a;--warn:#f2b84b;--bad:#ef6a5b;--r:12px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,system-ui,"Segoe UI",sans-serif}
+button,input{font:inherit;color:inherit}
+button{min-height:48px;padding:0 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);touch-action:manipulation}
+button.main{background:var(--ok);border-color:var(--ok);color:#08140e;font-weight:650}
+button:disabled{opacity:.45}
+.page{max-width:640px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom))}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px}
+p{margin:0 0 12px}.muted{color:var(--muted)}
+input[type=text]{width:100%;height:48px;padding:0 14px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel)}
+.row{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.seg{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:12px 0 6px}
+.seg button{flex:1;border:0;border-radius:0;background:none}.seg button[aria-pressed=true]{background:var(--text);color:var(--bg);font-weight:650}
+.scan{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.scan>div{flex:1;min-width:0}.scan b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul{padding-left:20px;margin:0 0 12px}li{margin:5px 0}
+#cam{position:fixed;inset:0;background:#000;overflow:hidden;user-select:none;-webkit-user-select:none}
+#cam video,#cam #over{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#msg{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));padding:11px 14px;border-radius:var(--r);background:#14181be0;text-align:center;font-weight:600}
+#msg[data-s=bad]{background:var(--bad);color:#1c0603}#msg[data-s=warn]{background:var(--warn);color:#1f1401}
+#dome{position:absolute;right:12px;top:calc(88px + env(safe-area-inset-top));width:148px;height:148px;border-radius:50%;background:#14181bcc}
+#cnt{position:absolute;left:12px;top:calc(88px + env(safe-area-inset-top));padding:6px 12px;border-radius:var(--r);background:#14181bcc;font-variant-numeric:tabular-nums}
+#bar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px calc(18px + env(safe-area-inset-bottom));background:#14181bcc}
+#bar button{min-width:92px;padding:0 10px}
+#shot{width:72px;height:72px;min-width:72px!important;border-radius:50%;background:#fff;border:5px solid #9aa5a2}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+#thumbs button{position:relative;padding:0;height:92px;overflow:hidden;border:2px solid transparent;border-radius:8px}
+#thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+#thumbs .weak{border-color:var(--warn)}
+#thumbs span{position:absolute;left:0;right:0;bottom:0;background:var(--warn);color:#1f1401;font-size:12px;font-weight:600}
+#domeBig{width:260px;height:260px;display:block;margin:0 auto 10px}
+.key{display:flex;gap:16px;justify-content:center;font-size:14px;flex-wrap:wrap}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+</style>
+</head>
+<body>
+<main id="home" class="page">
+  <h1>3D sken</h1>
+  <p class="muted">Tady předmět nafotíš. Model pak spočítá tvůj počítač.</p>
+  <label for="name">Název skenu</label>
+  <input id="name" type="text" maxlength="40" placeholder="např. Soška" autocomplete="off">
+  <div class="seg" role="group" aria-label="Co skenuješ">
+    <button id="mObj" aria-pressed="true">Předmět</button><button id="mFree" aria-pressed="false">Volně</button>
+  </div>
+  <p id="modeHelp" class="muted"></p>
+  <button id="start" class="main" style="width:100%">Začít fotit</button>
+  <p id="err" role="alert" style="color:var(--bad);margin-top:12px" hidden></p>
+  <h2>Aby byl model dobrý</h2>
+  <ul class="muted">
+    <li>Předmět nech stát a obcházej ho. Neotáčej s ním.</li>
+    <li>Rovnoměrné světlo, žádný blesk ani ostré stíny.</li>
+    <li>Jednobarevnou podložku nahraď novinami nebo vzorovanou látkou.</li>
+    <li>Sklo, lesklý kov a zrcadla se naskenovat nedají.</li>
+  </ul>
+  <div id="scansBox" hidden><h2>Uložené skeny</h2><div id="scans"></div></div>
+</main>
+
+<div id="cam" hidden>
+  <video id="v" playsinline muted autoplay></video>
+  <canvas id="over"></canvas>
+  <div id="msg" role="status">Připravuji fotoaparát…</div>
+  <div id="cnt">0 fotek</div>
+  <canvas id="dome" width="296" height="296" aria-label="Mapa nafocených pohledů"></canvas>
+  <div id="flash"></div>
+  <div id="bar"><button id="auto" aria-pressed="true">Auto: ano</button><button id="shot" aria-label="Vyfotit"></button><button id="done">Hotovo</button></div>
+</div>
+
+<main id="review" class="page" hidden>
+  <h1 id="rName"></h1>
+  <p id="rSum" class="muted"></p>
+  <canvas id="domeBig" width="520" height="520"></canvas>
+  <div id="domeKey" class="key muted"><span><i style="background:var(--ok)"></i>v pořádku</span><span><i style="background:var(--warn)"></i>slabé</span><span><i style="background:#59625f"></i>chybí</span></div>
+  <h2>Kde hrozí díry</h2>
+  <ul id="problems"></ul>
+  <div class="row"><button id="more">Dofotit</button><button id="imp">Přidat z galerie</button></div>
+  <input id="file" type="file" accept="image/jpeg,image/heic" multiple hidden>
+  <p class="muted">Fotky z aplikace Fotoaparát mají vyšší rozlišení než snímky odsud. Na nejjemnější detaily jimi sken doplň, nebo ho z nich celý slož.</p>
+  <h2>Poslat do počítače</h2>
+  <p class="muted">Ulož soubor do složky <b>3DSken / Nahrat</b> na OneDrivu.</p>
+  <button id="prep" class="main" style="width:100%">Připravit soubor</button>
+  <div id="parts"></div>
+  <h2>Fotky</h2>
+  <p class="muted">Klepnutím fotku smažeš.</p>
+  <div id="thumbs"></div>
+  <div class="row" style="margin-top:28px"><button id="back">Zpět na začátek</button></div>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const show = id => { for (const p of ['home', 'cam', 'review']) $(p).hidden = p !== id; scrollTo(0, 0); };
+const plural = (n, a, b, c) => n + ' ' + (n === 1 ? a : n > 1 && n < 5 ? b : c);
+
+/* ---------- úložiště v prohlížeči ---------- */
+const dbP = new Promise((ok, ko) => {
+  const r = indexedDB.open('sken3d', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('scans', { keyPath: 'id' }); r.result.createObjectStore('photos', { keyPath: ['scan', 'n'] }); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+});
+async function db(store, mode, fn) {
+  const d = await dbP;
+  return new Promise((ok, ko) => { const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => ko(t.error); });
+}
+const range = id => IDBKeyRange.bound([id, 0], [id, 1e9]);
+
+/* ---------- stav ---------- */
+let scan = null, meta = [], mode = 'obj', stream = null, timer = 0, auto = true, busy = false, wake = null;
+let ori = null, oriT = 0, spin = 0, last = null, lastShot = 0, gray = null, track = null, sharpRef = [];
+const work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
+const full = document.createElement('canvas');
+
+/* ---------- mapa pohledů ---------- */
+const RINGS = [{ from: -30, to: 22, n: 18, name: 'zespodu a z boku' }, { from: 22, to: 52, n: 18, name: 'šikmo shora' }, { from: 52, to: 91, n: 8, name: 'shora' }];
+function cellOf(o) {
+  if (!o) return null;
+  const r = Math.max(0, RINGS.findIndex(k => o.el < k.to)), n = RINGS[r].n;
+  return [r, Math.floor(((o.az % 360 + 360) % 360) / 360 * n) % n];
+}
+function coverage() {
+  const c = RINGS.map(r => Array(r.n).fill(0));
+  for (const p of meta) { const k = cellOf(p.o); if (k) c[k[0]][k[1]] = Math.max(c[k[0]][k[1]], p.weak ? 1 : 2); }
+  return c;
+}
+function drawDome(cv, live) {
+  const g = cv.getContext('2d'), s = cv.width, R = s / 2 - 6, c = coverage(), rot = live && ori ? ori.az : 0;
+  const rad = [[.7, 1], [.38, .67], [0, .35]];
+  g.clearRect(0, 0, s, s); g.save(); g.translate(s / 2, s / 2);
+  c.forEach((ring, r) => ring.forEach((v, i) => {
+    // Uživatel stojí na mapě vždy dole.
+    const w = 2 * Math.PI / ring.length, a = -(i * w) + rot * Math.PI / 180 + Math.PI / 2, gap = .03;
+    g.beginPath(); g.arc(0, 0, rad[r][1] * R, a - w + gap, a - gap); g.arc(0, 0, rad[r][0] * R, a - gap, a - w + gap, true); g.closePath();
+    g.fillStyle = v === 2 ? '#4cc38a' : v === 1 ? '#f2b84b' : '#59625f'; g.fill();
+  }));
+  if (live && ori) {
+    const r = cellOf(ori)[0], d = (rad[r][0] + rad[r][1]) / 2 * R;
+    g.beginPath(); g.arc(0, r === 2 && ori.el > 80 ? 0 : d, s * .035, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#14181b'; g.stroke();
+  }
+  g.restore();
+}
+
+/* ---------- natočení zařízení ---------- */
+function onOri(e) {
+  if (e.beta === null) return;
+  const D = Math.PI / 180, a = (e.alpha || 0) * D, b = e.beta * D, c = e.gamma * D;
+  const x = Math.cos(a) * Math.sin(c) + Math.sin(a) * Math.sin(b) * Math.cos(c);
+  const y = Math.sin(a) * Math.sin(c) - Math.cos(a) * Math.sin(b) * Math.cos(c);
+  const z = Math.cos(b) * Math.cos(c);           // směr od předmětu k fotoaparátu
+  const o = { x, y, z, az: Math.atan2(y, x) / D, el: Math.asin(Math.max(-1, Math.min(1, z))) / D }, t = performance.now();
+  if (ori) { const dt = (t - oriT) / 1000; if (dt < .02) return; spin = spin * .7 + .3 * angle(o, ori) / dt; }
+  ori = o; oriT = t;
+}
+const angle = (p, q) => Math.acos(Math.max(-1, Math.min(1, p.x * q.x + p.y * q.y + p.z * q.z))) * 180 / Math.PI;
+
+/* ---------- rozbor obrazu ---------- */
+function toGray(src, w, h) {
+  const s = 320 / Math.max(w, h); work.width = Math.round(w * s); work.height = Math.round(h * s);
+  wctx.drawImage(src, 0, 0, work.width, work.height);
+  const d = wctx.getImageData(0, 0, work.width, work.height).data, g = new Uint8Array(work.width * work.height);
+  for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+  return { g, w: work.width, h: work.height };
+}
+// Ostrost se měří na výřezu v plném rozlišení, na zmenšenině by rozmazání zaniklo.
+function sharpness(src, w, h) {
+  const n = 512, c = work; c.width = n; c.height = n;
+  wctx.drawImage(src, (w - n) / 2, (h - n) / 2, n, n, 0, 0, n, n);
+  const d = wctx.getImageData(0, 0, n, n).data; let e = 0, m = 0, v = 0, k = 0;
+  const at = (x, y) => d[(y * n + x) * 4 + 1];
+  for (let y = 2; y < n - 2; y += 2) for (let x = 2; x < n - 2; x += 2) { const p = at(x, y), l = 4 * p - at(x - 1, y) - at(x + 1, y) - at(x, y - 1) - at(x, y + 1); e += l * l; m += p; v += p * p; k++; }
+  m /= k; v = v / k - m * m; return e / k / (v + 40);
+}
+const PAT = (() => { let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647; return Array.from({ length: 256 }, () => [0, 0, 0, 0].map(() => Math.round((r() + r() - 1) * 11))); })();
+function features({ g, w, h }) {
+  const b = new Float32Array(w * h), pts = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; b[i] = (g[i] * 4 + (g[i - 1] + g[i + 1] + g[i - w] + g[i + w]) * 2 + g[i - w - 1] + g[i - w + 1] + g[i + w - 1] + g[i + w + 1]) / 16; }
+  const C = 16;
+  for (let cy = 14; cy + C < h - 14; cy += C) for (let cx = 14; cx + C < w - 14; cx += C) {
+    let best = 60, bx = 0, by = 0;
+    for (let y = cy; y < cy + C; y++) for (let x = cx; x < cx + C; x++) {
+      let xx = 0, yy = 0, xy = 0;
+      for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const i = (y + v) * w + x + u, dx = b[i + 1] - b[i - 1], dy = b[i + w] - b[i - w]; xx += dx * dx; yy += dy * dy; xy += dx * dy; }
+      const e = (xx + yy - Math.sqrt((xx - yy) ** 2 + 4 * xy * xy)) / 2;
+      if (e > best) { best = e; bx = x; by = y; }
+    }
+    if (!bx) continue;
+    const f = new Uint32Array(8);
+    PAT.forEach((p, k) => { if (b[(by + p[1]) * w + bx + p[0]] < b[(by + p[3]) * w + bx + p[2]]) f[k >> 5] |= 1 << (k & 31); });
+    pts.push({ x: bx, y: by, f });
+  }
+  return pts;
+}
+const pop = v => { v -= v >>> 1 & 0x55555555; v = (v & 0x33333333) + (v >>> 2 & 0x33333333); return Math.imul(v + (v >>> 4) & 0x0f0f0f0f, 0x01010101) >>> 24; };
+function overlap(A, B) {
+  if (A.length < 12 || B.length < 12) return null;
+  let ok = 0;
+  for (const p of A) {
+    let a = 999, b = 999;
+    for (const q of B) { let d = 0; for (let k = 0; k < 8; k++) d += pop(p.f[k] ^ q.f[k]); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    if (a < 70 && a < b * .8) ok++;
+  }
+  return ok / Math.min(A.length, B.length);
+}
+// Dlaždice bez kresby nebo přepálené: tam počítač nenajde společné body a vznikne díra.
+function tiles({ g, w, h }) {
+  const T = 20, bad = []; let n = 0;
+  const x0 = w * .15, x1 = w * .85, y0 = h * .2, y1 = h * .8;
+  for (let y = Math.ceil(y0 / T) * T; y + T <= y1; y += T) for (let x = Math.ceil(x0 / T) * T; x + T <= x1; x += T) {
+    let e = 0, hi = 0;
+    for (let v = 1; v < T - 1; v++) for (let u = 1; u < T - 1; u++) { const i = (y + v) * w + x + u; e += Math.abs(g[i + 1] - g[i - 1]) + Math.abs(g[i + w] - g[i - w]); if (g[i] > 250) hi++; }
+    n++; if (e / 324 < 5 || hi > 130) bad.push([x, y, T]);
+  }
+  return { bad, share: n ? bad.length / n : 0 };
+}
+function drawTiles(t, fr) {
+  const o = $('over'), W = o.width = innerWidth, H = o.height = innerHeight, g = o.getContext('2d'), s = Math.max(W / fr.w, H / fr.h);
+  g.translate((W - fr.w * s) / 2, (H - fr.h * s) / 2); g.scale(s, s);
+  g.fillStyle = 'rgba(239,106,91,.42)'; for (const [x, y, T] of t.bad) g.fillRect(x + 1, y + 1, T - 2, T - 2);
+}
+const median = a => { const s = [...a].sort((p, q) => p - q); return s[s.length >> 1] || 0; };
+
+/* ---------- focení ---------- */
+function say(t, s) { const m = $('msg'); if (m.textContent !== t) m.textContent = t; m.dataset.s = s || ''; }
+function tick() {
+  const v = $('v'); if (!v.videoWidth || busy) return;
+  const fr = toGray(v, v.videoWidth, v.videoHeight), t = tiles(fr), now = performance.now();
+  drawTiles(t, fr); if (mode === 'obj') drawDome($('dome'), true);
+  const pts = features(fr); track = pts;
+  let light = 0; for (let i = 0; i < fr.g.length; i += 7) light += fr.g[i]; light /= fr.g.length / 7;
+  const ov = last ? overlap(pts, last.pts) : null, turned = last && ori && last.o ? angle(ori, last.o) : 0;
+  const nearest = ori && mode === 'obj' ? Math.min(999, ...meta.filter(p => p.o && !p.weak).map(p => angle(p.o, ori))) : 999;
+  if (light < 38) say('Je tu málo světla, fotky budou zrnité', 'bad');
+  else if (spin > 35) say('Pomaleji, obraz se rozmazává', 'bad');
+  else if (last && ov !== null && ov < .06 && nearest > 12) say('Moc velký skok. Vrať se k poslední fotce', 'bad');
+  else if (t.share > .5) say('Červená místa nemají detaily, hrozí tam díra', 'warn');
+  else say(hint(), '');
+  const steady = spin < 14, gap = now - lastShot > 900;
+  const moved = !last || (mode === 'obj' && ori ? nearest > 9 : (ov !== null && ov < .34) || turned > 12);
+  if (auto && steady && gap && moved && light >= 38 && meta.length) shoot();
+}
+function hint() {
+  if (!meta.length) return mode === 'obj' ? 'Namiř na předmět a vyfoť první snímek' : 'Vyfoť první snímek a pomalu se posouvej';
+  if (mode !== 'obj' || !ori) return 'Pokračuj pomalu, ať se fotky překrývají';
+  const c = coverage(), have = r => c[r].filter(x => x === 2).length / c[r].length, now = cellOf(ori)[0];
+  if (have(now) < 1) return 'Obcházej dál dokola. Šedá místa na mapě chybí';
+  const r = [1, 0, 2].find(k => have(k) < 1);
+  return r === undefined ? 'Všechny pohledy jsou hotové' : r > now ? 'Tahle výška je hotová. Zvedni fotoaparát výš' : 'Tahle výška je hotová. Jdi s fotoaparátem níž';
+}
+async function shoot() {
+  const v = $('v'); if (busy || !v.videoWidth) return; busy = true;
+  try {
+    const o = ori && { ...ori }, w = full.width = v.videoWidth, h = full.height = v.videoHeight;
+    full.getContext('2d').drawImage(v, 0, 0);
+    const fr = toGray(full, w, h), pts = features(fr);
+    const blob = await new Promise(r => full.toBlob(r, 'image/jpeg', .95));
+    if (!blob) throw new Error('Fotku se nepodařilo uložit.');
+    await add(blob, full, w, h, o, fr, 'kamera');
+    last = { pts, o }; lastShot = performance.now();
+    $('flash').style.opacity = .6; setTimeout(() => $('flash').style.opacity = 0, 60);
+    $('cnt').textContent = plural(meta.length, 'fotka', 'fotky', 'fotek');
+  } catch (e) { auto = false; setAuto(); say(e && e.name === 'QuotaExceededError' ? 'V zařízení došlo místo. Pošli sken do počítače' : 'Fotku se nepodařilo uložit', 'bad'); await new Promise(r => setTimeout(r, 2500)); }
+  busy = false;
+}
+async function add(blob, src, w, h, o, fr, from) {
+  const sharp = sharpness(src, w, h), t = tiles(fr);
+  const ref = median(sharpRef); sharpRef.push(sharp);
+  const why = ref && sharpRef.length > 4 && sharp < ref * .45 ? 'rozmazaná' : t.share > .65 ? 'málo detailů' : '';
+  const s = 200 / Math.max(w, h), c = document.createElement('canvas'); c.width = w * s; c.height = h * s; c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  const p = { scan: scan.id, n: (scan.next = (scan.next || 0) + 1), blob, thumb: c.toDataURL('image/jpeg', .7), w, h, o, sharp, flat: t.share, weak: why, from };
+  await db('photos', 'readwrite', st => st.put(p));
+  const { blob: _, ...m } = p; meta.push(m);
+  scan.count = meta.length; scan.dirty = true; await db('scans', 'readwrite', st => st.put(scan));
+}
+function setAuto() { $('auto').setAttribute('aria-pressed', auto); $('auto').textContent = 'Auto: ' + (auto ? 'ano' : 'ne'); }
+
+async function openCam() {
+  // iOS dovolí žádost o senzory jen přímo z klepnutí, proto je první.
+  try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) { }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Fotoaparát funguje jen na adrese začínající https://. Fotky můžeš přidat i z galerie.');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
+  } catch (e) { throw new Error(e.name === 'NotAllowedError' ? 'Stránka nemá povolený fotoaparát. Povol ho v nastavení Safari pro tuto stránku.' : 'Fotoaparát se nepodařilo spustit.'); }
+  $('v').srcObject = stream; await $('v').play().catch(() => { });
+  ori = null; last = null; spin = 0; addEventListener('deviceorientation', onOri);
+  try { wake = await navigator.wakeLock.request('screen'); } catch (e) { }
+  show('cam'); $('dome').hidden = mode !== 'obj'; $('cnt').textContent = plural(meta.length, 'fotka', 'fotky', 'fotek');
+  auto = true; setAuto(); clearInterval(timer); timer = setInterval(tick, 220);
+}
+function closeCam() {
+  clearInterval(timer); removeEventListener('deviceorientation', onOri);
+  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; $('v').srcObject = null;
+  if (wake) wake.release().catch(() => { }); wake = null;
+}
+
+/* ---------- kontrola skenu ---------- */
+function runs(a) { // nejdelší souvislá mezera v kruhu
+  if (a.every(x => !x)) return a.length; let best = 0, k = 0; for (const x of [...a, ...a]) { k = x ? 0 : k + 1; best = Math.max(best, k); } return best;
+}
+function review() {
+  show('review'); $('rName').textContent = scan.name; $('parts').replaceChildren(); $('prep').hidden = false;
+  const weak = meta.filter(p => p.weak), aimed = meta.filter(p => p.o), obj = scan.mode === 'obj' && aimed.length > 0;
+  $('rSum').textContent = plural(meta.length, 'fotka', 'fotky', 'fotek') + (weak.length ? ', z toho slabých ' + weak.length : '');
+  $('domeBig').hidden = $('domeKey').hidden = !obj; if (obj) drawDome($('domeBig'), false);
+  const out = [];
+  if (obj) coverage().forEach((c, r) => {
+    const miss = c.filter(x => !x).length, gap = Math.round(runs(c) * 360 / c.length);
+    if (miss === c.length) out.push('Úplně chybí pohledy ' + RINGS[r].name + '.');
+    else if (gap >= 40) out.push('Pohledy ' + RINGS[r].name + ': souvislá mezera asi ' + gap + '°.');
+  });
+  if (meta.length < 40) out.push('Fotek je málo. Pro dobrý model jich udělej aspoň 60.');
+  const blur = weak.filter(p => p.weak === 'rozmazaná').length, flat = weak.length - blur;
+  if (blur) out.push(plural(blur, 'fotka je rozmazaná', 'fotky jsou rozmazané', 'fotek je rozmazaných') + '. Smaž je a tato místa dofoť.');
+  if (flat) out.push(plural(flat, 'fotka má', 'fotky mají', 'fotek má') + ' velké plochy bez detailů. Zkus jiné světlo nebo bližší záběr.');
+  $('problems').replaceChildren(...(out.length ? out : ['Na fotkách žádný problém nevidím. Skutečné díry ukáže prohlížeč modelu v počítači.']).map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  $('thumbs').replaceChildren(...meta.map(p => {
+    const b = document.createElement('button'), i = new Image(); i.src = p.thumb; i.alt = 'Fotka ' + p.n; b.append(i);
+    if (p.weak) { b.className = 'weak'; b.append(Object.assign(document.createElement('span'), { textContent: p.weak })); }
+    b.onclick = async () => { if (!confirm('Smazat tuto fotku?')) return; await db('photos', 'readwrite', s => s.delete([p.scan, p.n])); meta = meta.filter(q => q !== p); scan.count = meta.length; scan.dirty = true; await db('scans', 'readwrite', s => s.put(scan)); review(); };
+    return b;
+  }));
+  $('prep').disabled = meta.length < 8;
+}
+async function importFiles(files) {
+  let bad = 0, k = 0;
+  for (const f of files) {
+    $('rSum').textContent = `Přidávám ${++k} z ${files.length}…`;
+    try {
+      const url = URL.createObjectURL(f), im = new Image(); im.src = url; await im.decode();
+      const w = im.naturalWidth, h = im.naturalHeight; let blob = f;
+      const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+      if (head[0] !== 0xff || head[1] !== 0xd8) { full.width = w; full.height = h; full.getContext('2d').drawImage(im, 0, 0); blob = await new Promise(r => full.toBlob(r, 'image/jpeg', .96)); }
+      await add(blob, im, w, h, null, toGray(im, w, h), 'galerie'); URL.revokeObjectURL(url);
+    } catch (e) { bad++; }
+  }
+  review(); if (bad) alert(plural(bad, 'fotku', 'fotky', 'fotek') + ' se nepodařilo přidat.');
+}
+
+/* ---------- ZIP bez komprese (JPEG už komprimovaný je) ---------- */
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n; });
+const crc = u => { let c = -1; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ c >>> 8; return ~c >>> 0; };
+async function zip(files) {
+  const out = [], dir = []; let off = 0;
+  for (const { name, blob } of files) {
+    const u = new Uint8Array(await blob.arrayBuffer()), nm = new TextEncoder().encode(name), c = crc(u);
+    const common = v => { v.setUint16(0, 20, true); v.setUint32(6, 0x5a210000, true); v.setUint32(10, c, true); v.setUint32(14, u.length, true); v.setUint32(18, u.length, true); v.setUint16(22, nm.length, true); };
+    const a = new DataView(new ArrayBuffer(30)); a.setUint32(0, 0x04034b50, true); common(new DataView(a.buffer, 4));
+    const d = new DataView(new ArrayBuffer(46)); d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); common(new DataView(d.buffer, 6)); d.setUint32(42, off, true);
+    out.push(a.buffer, nm, blob); dir.push(d.buffer, nm); off += 30 + nm.length + u.length;
+  }
+  const size = dir.reduce((s, x) => s + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...out, ...dir, e.buffer], { type: 'application/zip' });
+}
+const PART = 150e6; // větší soubory sdílení v iOS často nezvládne
+async function prepare() {
+  $('prep').disabled = true; $('prep').textContent = 'Připravuji…';
+  try {
+    if (scan.dirty || !scan.rev) { scan.rev = (scan.rev || 0) + 1; scan.dirty = false; await db('scans', 'readwrite', s => s.put(scan)); }
+    const all = await db('photos', 'readonly', s => s.getAll(range(scan.id))), groups = [[]]; let sum = 0;
+    for (const p of all) { if (sum + p.blob.size > PART && groups.at(-1).length) { groups.push([]); sum = 0; } groups.at(-1).push({ name: 'f' + String(p.n).padStart(4, '0') + '.jpg', blob: p.blob }); sum += p.blob.size; }
+    groups[0].push({ name: 'sken.json', blob: new Blob([JSON.stringify({ nazev: scan.name, rezim: scan.mode, fotky: meta.map(({ thumb, scan: _, ...m }) => m) })]) });
+    const safe = scan.name.replace(/[\\/:*?"<>|_.]+/g, '-').trim() || 'sken', box = $('parts'); box.replaceChildren();
+    for (let i = 0; i < groups.length; i++) {
+      const f = new File([await zip(groups[i])], `${safe}__${scan.id}-r${scan.rev}__${i + 1}z${groups.length}.zip`, { type: 'application/zip' });
+      const b = document.createElement('button'), label = `Uložit ${groups.length > 1 ? `část ${i + 1} z ${groups.length}` : 'na OneDrive'} (${Math.max(1, Math.round(f.size / 1e6))} MB)`;
+      b.className = 'main'; b.style.cssText = 'width:100%;margin-top:10px'; b.textContent = label; b.onclick = () => send(f, b, label); box.append(b);
+    }
+    $('prep').hidden = true;
+  } catch (e) { alert('Soubor se nepodařilo připravit. Zavři ostatní aplikace a zkus to znovu.'); }
+  $('prep').disabled = false; $('prep').textContent = 'Připravit soubor';
+}
+async function send(f, b, label) {
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f] }); b.textContent = 'Odesláno – ' + label.toLowerCase(); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  b.textContent = 'Staženo – přesuň soubor na OneDrive';
+}
+
+/* ---------- úvod ---------- */
+async function home() {
+  show('home'); $('err').hidden = true;
+  const all = (await db('scans', 'readonly', s => s.getAll())).sort((a, b) => b.t - a.t);
+  $('scansBox').hidden = !all.length;
+  $('scans').replaceChildren(...all.map(s => {
+    const r = document.createElement('div'), d = document.createElement('div'), o = document.createElement('button'), x = document.createElement('button'); r.className = 'scan';
+    d.append(Object.assign(document.createElement('b'), { textContent: s.name }), Object.assign(document.createElement('span'), { className: 'muted', textContent: plural(s.count || 0, 'fotka', 'fotky', 'fotek') + ', ' + new Date(s.t).toLocaleDateString('cs') }));
+    o.textContent = 'Otevřít'; o.onclick = () => load(s).then(review);
+    x.textContent = 'Smazat'; x.onclick = async () => { if (!confirm(`Smazat sken „${s.name}“ i s fotkami z tohoto zařízení?`)) return; await db('photos', 'readwrite', t => t.delete(range(s.id))); await db('scans', 'readwrite', t => t.delete(s.id)); home(); };
+    r.append(d, o, x); return r;
+  }));
+}
+async function load(s) {
+  scan = s; mode = s.mode;
+  meta = (await db('photos', 'readonly', t => t.getAll(range(s.id)))).map(({ blob, ...m }) => m); sharpRef = meta.map(p => p.sharp);
+}
+function setMode(m) {
+  mode = m; $('mObj').setAttribute('aria-pressed', m === 'obj'); $('mFree').setAttribute('aria-pressed', m !== 'obj');
+  $('modeHelp').textContent = m === 'obj' ? 'Věc, kterou obejdeš dokola: soška, bota, židle. Mapa ti ukáže chybějící pohledy.' : 'Zeď, místnost nebo velký objekt. Hlídá se jen návaznost a kvalita fotek.';
+}
+$('mObj').onclick = () => setMode('obj'); $('mFree').onclick = () => setMode('free');
+$('start').onclick = async () => {
+  const s = { id: Date.now().toString(36), name: $('name').value.trim() || 'Sken ' + new Date().toLocaleDateString('cs').replace(/\s/g, ''), mode, t: Date.now(), count: 0 };
+  scan = s; meta = []; sharpRef = []; $('err').hidden = true;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
+  try { await openCam(); } catch (e) { closeCam(); await db('scans', 'readwrite', t => t.put(s)); review(); alert(e.message); }
+};
+$('shot').onclick = shoot; $('auto').onclick = () => { auto = !auto; setAuto(); };
+$('done').onclick = () => { closeCam(); meta.length ? review() : home(); };
+$('more').onclick = () => openCam().catch(e => { closeCam(); alert(e.message); });
+$('imp').onclick = () => $('file').click();
+$('file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importFiles(f); };
+$('prep').onclick = prepare; $('back').onclick = home;
+document.addEventListener('visibilitychange', () => { if (document.hidden && stream) { closeCam(); meta.length ? review() : home(); } });
+setMode('obj'); home();
+</script>
+</body>
+</html>
