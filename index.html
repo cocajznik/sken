@@ -40,6 +40,12 @@ ul{padding-left:20px;margin:0 0 12px}li{margin:5px 0}
 #thumbs img{width:100%;height:100%;object-fit:cover;display:block}
 #thumbs .weak{border-color:var(--warn)}
 #thumbs span{position:absolute;left:0;right:0;bottom:0;background:var(--warn);color:#1f1401;font-size:12px;font-weight:600}
+#thumbs [aria-pressed=true]{border-color:var(--text)}
+#thumbs [aria-pressed=true] img{opacity:.45}
+#thumbs [aria-pressed=true]::after{content:"✓";position:absolute;right:5px;top:5px;width:26px;height:26px;border-radius:50%;background:var(--text);color:var(--bg);font-weight:700;line-height:26px}
+#selBar{position:sticky;bottom:0;display:flex;gap:10px;margin:12px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
+#selBar button{flex:1}
+button.del{background:var(--bad);border-color:var(--bad);color:#1c0603;font-weight:650}
 #domeBig{width:260px;height:260px;display:block;margin:0 auto 10px}
 .key{display:flex;gap:16px;justify-content:center;font-size:14px;flex-wrap:wrap}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
 </style>
@@ -91,8 +97,10 @@ ul{padding-left:20px;margin:0 0 12px}li{margin:5px 0}
   <button id="prep" class="main" style="width:100%">Připravit soubor</button>
   <div id="parts"></div>
   <h2>Fotky</h2>
-  <p class="muted">Klepnutím fotku smažeš.</p>
+  <p class="muted">Klepnutím fotky označíš, pak je smažeš najednou.</p>
+  <div class="row"><button id="selWeak">Označit slabé</button><button id="selAll">Označit vše</button></div>
   <div id="thumbs"></div>
+  <div id="selBar" hidden><button id="selNone">Zrušit výběr</button><button id="selDel" class="del"></button></div>
   <div class="row" style="margin-top:28px"><button id="back">Zpět na začátek</button></div>
 </main>
 
@@ -324,10 +332,26 @@ function review() {
   $('thumbs').replaceChildren(...meta.map(p => {
     const b = document.createElement('button'), i = new Image(); i.src = p.thumb; i.alt = 'Fotka ' + p.n; b.append(i);
     if (p.weak) { b.className = 'weak'; b.append(Object.assign(document.createElement('span'), { textContent: p.weak })); }
-    b.onclick = async () => { if (!confirm('Smazat tuto fotku?')) return; await db('photos', 'readwrite', s => s.delete([p.scan, p.n])); meta = meta.filter(q => q !== p); scan.count = meta.length; scan.dirty = true; await db('scans', 'readwrite', s => s.put(scan)); review(); };
+    b.onclick = () => { picked.has(p) ? picked.delete(p) : picked.add(p); showPicked(); };
     return b;
   }));
+  picked.clear(); showPicked(); $('selWeak').hidden = !weak.length; $('selAll').hidden = !meta.length;
   $('prep').disabled = meta.length < 8;
+}
+const picked = new Set();
+function showPicked() {
+  [...$('thumbs').children].forEach((b, i) => b.setAttribute('aria-pressed', picked.has(meta[i])));
+  $('selBar').hidden = !picked.size; $('selDel').textContent = 'Smazat ' + plural(picked.size, 'fotku', 'fotky', 'fotek');
+}
+async function deletePicked() {
+  const del = [...picked]; if (!del.length || !confirm('Smazat ' + plural(del.length, 'fotku', 'fotky', 'fotek') + '? Nejde to vrátit.')) return;
+  $('selDel').disabled = true;
+  try {
+    await db('photos', 'readwrite', s => { for (const p of del) s.delete([p.scan, p.n]); });
+    meta = meta.filter(p => !del.includes(p)); scan.count = meta.length; scan.dirty = true; await db('scans', 'readwrite', s => s.put(scan));
+    const y = scrollY; review(); scrollTo(0, y);
+  } catch (e) { alert('Fotky se nepodařilo smazat.'); }
+  $('selDel').disabled = false;
 }
 async function importFiles(files) {
   let bad = 0, k = 0;
@@ -420,6 +444,8 @@ $('done').onclick = () => { closeCam(); meta.length ? review() : home(); };
 $('more').onclick = () => openCam().catch(e => { closeCam(); alert(e.message); });
 $('imp').onclick = () => $('file').click();
 $('file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importFiles(f); };
+$('selWeak').onclick = () => { meta.forEach(p => p.weak && picked.add(p)); showPicked(); }; $('selAll').onclick = () => { meta.forEach(p => picked.add(p)); showPicked(); };
+$('selNone').onclick = () => { picked.clear(); showPicked(); }; $('selDel').onclick = deletePicked;
 $('prep').onclick = prepare; $('back').onclick = home;
 document.addEventListener('visibilitychange', () => { if (document.hidden && stream) { closeCam(); meta.length ? review() : home(); } });
 setMode('obj'); home();
