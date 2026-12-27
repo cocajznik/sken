@@ -29,9 +29,15 @@ Skript přeloží aplikaci, uloží ji do `%USERPROFILE%\3DSken\aplikace` a při
 4. Aplikace sken sama přijme a spočítá. **Díry a kvalita** ukáže místa, která je potřeba dofotit.
 5. **Uložit STL** se zeptá na nejdelší rozměr v milimetrech a na počet trojúhelníků.
 
+Jak fotit lesklé, průhledné, malé, velké nebo tenké předměty, popisuje [NAVOD.md](NAVOD.md).
+
 Fotky JPEG, složku nebo ZIP můžeš do okna i přetáhnout. Dokud výpočet běží, počítač neusne. Zavřením aplikace se výpočet přeruší.
 
 Bez aplikace jde výpočet pustit i přes `pc/Spustit.cmd`. Obojí najednou ne.
+
+## Spojení dvou skenů
+
+Když potřebuješ i spodek předmětu, nafoť ho podruhé v jiné poloze jako nový sken. Oba spočítej jako **Přesný tvar**, u prvního dej **Spojit s jiným skenem** a na obou modelech klepni na tři stejná místa ve stejném pořadí. Přesně se trefit nemusíš. Trvá to asi půl minuty a původní skeny zůstanou.
 
 ## Jazyk
 

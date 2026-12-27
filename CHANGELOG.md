@@ -2,6 +2,16 @@
 
 Stránka pro focení i aplikace pro Windows mají společné číslo verze.
 
+## 1.2.0 – 27. 12. 2026
+
+### Nové
+- Spojení dvou skenů téhož předmětu, třeba nafoceného nastojato a vzhůru nohama. Na obou modelech označíš tři stejná místa, zbytek srovnání doladí aplikace sama. Funguje pro modely spočítané jako Přesný tvar.
+- Aplikace upozorní, když skeny na sebe nesedí.
+- Návod, jak fotit různé povrchy, velikosti a tvary (NAVOD.md).
+
+### Opravené
+- Přesný tvar mohl vysokým předmětům uříznout vršek.
+
 ## 1.1.0 – 27. 12. 2026
 
 ### Nové

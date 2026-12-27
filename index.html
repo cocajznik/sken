@@ -110,7 +110,7 @@ button.del{background:var(--bad);border-color:var(--bad);color:#1c0603;font-weig
 'use strict';
 const $ = id => document.getElementById(id);
 const show = id => { for (const p of ['home', 'cam', 'review']) $(p).hidden = p !== id; scrollTo(0, 0); };
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 let lang = 'cs'; try { lang = localStorage.getItem('jazyk') === 'en' ? 'en' : 'cs'; } catch (e) { }
 const EN = {
   'Jazyk': 'Language', '3D sken': '3D scan', '3D sken – focení': '3D scan – capture', 'Verze {0}': 'Version {0}', 'Tady předmět nafotíš. Model pak spočítá tvůj počítač.': 'Photograph the object here. Your computer then computes the model.',
