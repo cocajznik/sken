@@ -49,7 +49,7 @@ public static class Mer {
 }
 // Měří tvar předmětu na stole: obrys modelu proti obrysu na fotkách.
 public static class Tvar {
-  public static double[] N, C; public static double D0, L, Podlozka; public static List<Cam> Cs; public static List<int> Use; static bool[][] Mask;
+  public static double[] N, C; public static double D0, L, Podlozka, Vyska; public static List<Cam> Cs; public static List<int> Use; static bool[][] Mask;
   static double Dot(double[] a, double[] b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
   public static double H(double x, double y, double z) { return N[0] * x + N[1] * y + N[2] * z - D0; }
   public static string Init(string txt, string img, string ply) {
@@ -64,7 +64,7 @@ public static class Tvar {
     // předmět = body nad stolem poblíž středu; délka z hlavní osy
     var O = new List<double[]>(); for (int i = 0; i < n; i += 5) { double x = m.V[i * 3], y = m.V[i * 3 + 1], z = m.V[i * 3 + 2], h = H(x, y, z); if (h > dist * .02 && h < dist * .4) { double r = Math.Sqrt((x - C[0]) * (x - C[0]) + (y - C[1]) * (y - C[1]) + (z - C[2]) * (z - C[2])); if (r < dist * .35) O.Add(new[] { x, y, z }); } }
     if (O.Count < 200) return "predmet nenalezen"; for (int i = 0; i < 3; i++) C[i] = O.Average(p => p[i]); if (O.Count < 200) return "predmet nenalezen"; var rr = O.Select(p => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (p[i] - C[i]) * (p[i] - C[i])))).OrderBy(x => x).ToArray(); L = 2 * rr[(int)(rr.Length * .99)];
-    Podlozka = best / 6000.0;
+    Podlozka = best / 6000.0; var hh = O.Select(p => H(p[0], p[1], p[2])).OrderBy(x => x).ToArray(); Vyska = hh[(int)(hh.Length * .995)];
     return "";
   }
   public static string AutoMasks(int[] ids) { Mask = new bool[Cs.Count][]; Use = new List<int>(); Parallel.ForEach(ids, i => { Mask[i] = Pick(Cs[i], Obrys.Pozadi(i).Select(x => x == 0).ToArray()); }); foreach (int i in ids) if (Mask[i] != null) Use.Add(i); return "overovacich obrysu " + Use.Count; }
@@ -121,10 +121,11 @@ public static class Obrys {
     info = kept + "/" + all + " bodu, na predmetu " + nearKept + "/" + nearAll + ", v obraze " + (100.0 * inb / Math.Max(1, tot)).ToString("F0") + " %"; return o;
   }
   public static string Build(string outPly, string cloud, int[] use, int minViews, double minAngle, int bgVotes, int mvsVotes, int R) {
-    var sw = System.Diagnostics.Stopwatch.StartNew(); var ids = use ?? Enumerable.Range(0, Cs.Count).ToArray(); string info = "bez bodu"; float[][] ev = string.IsNullOrEmpty(cloud) ? null : Evidence(cloud, minViews, minAngle, new HashSet<int>(ids), out info); int nx = R, nz = R * 6 / 10; double half = .72 * L, vs = 2 * half / nx; var occ = new float[nx * nx * nz]; long bgC = 0, evC = 0;
+    var sw = System.Diagnostics.Stopwatch.StartNew(); var ids = use ?? Enumerable.Range(0, Cs.Count).ToArray(); string info = "bez bodu"; float[][] ev = string.IsNullOrEmpty(cloud) ? null : Evidence(cloud, minViews, minAngle, new HashSet<int>(ids), out info); int nx = R; double half = .72 * L, vs = 2 * half / nx; int nz = Math.Max(R * 6 / 10, Math.Min(R, (int)(1.12 * Tvar.Vyska / vs) + 6)); /* vysokým předmětům neuříznout vršek */ var occ = new float[nx * nx * nz]; long bgC = 0, evC = 0;
     Parallel.For(0, nz, iz => { long b0 = 0, e0 = 0; for (int iy = 0; iy < nx; iy++) for (int ix = 0; ix < nx; ix++) { double u = (ix + .5) * vs - half, v = (iy + .5) * vs - half, h = (iz + .5) * vs; int b = 0, e = 0, seen = 0; foreach (int k in ids) { var c = Cs[k]; double x, y, z; if (!Proj(c, u, v, h, out x, out y, out z)) continue; if (x < 0 || y < 0 || x >= c.W || y >= c.H) continue; seen++; if (Bg[k][(int)y * c.W + (int)x] == 1) { if (++b >= bgVotes) break; } if (ev != null) { float d = ev[k][(int)(y / 3) * (c.W / 3 + 1) + (int)(x / 3)]; if (d > 0 && z < d - 2 * vs) e++; } } if (b >= bgVotes) b0++; else if (e >= mvsVotes) e0++; else if (seen >= 3) occ[(iz * nx + iy) * nx + ix] = 1; } lock (occ) { bgC += b0; evC += e0; } });
-    // jen souvislý kus s největším objemem
-    var lab = new int[occ.Length]; int best = 0, bl = 0, cur = 0; var st = new Stack<int>(); int[] st3 = { 1, -1, nx, -nx, nx * nx, -nx * nx }; for (int s = 0; s < occ.Length; s++) { if (occ[s] == 0 || lab[s] != 0) continue; cur++; int n = 0; st.Push(s); lab[s] = cur; while (st.Count > 0) { int i = st.Pop(); n++; int x = i % nx; for (int d = 0; d < 6; d++) { if (d == 0 && x == nx - 1 || d == 1 && x == 0) continue; if ((d == 2 && i / nx % nx == nx - 1) || (d == 3 && i / nx % nx == 0)) continue; int j = i + st3[d]; if (j < 0 || j >= occ.Length || occ[j] == 0 || lab[j] != 0) continue; lab[j] = cur; st.Push(j); } } if (n > best) { best = n; bl = cur; } }
+    // jen souvislý kus, který má nejvíc objemu kolem středu předmětu (jinde může zbýt prostor, který žádná fotka nevyvrátila)
+    double sh = Dot(N, C) - D0, sr = .2 * L;
+    var lab = new int[occ.Length]; int best = 0, bl = 0, cur = 0; var st = new Stack<int>(); int[] st3 = { 1, -1, nx, -nx, nx * nx, -nx * nx }; for (int s = 0; s < occ.Length; s++) { if (occ[s] == 0 || lab[s] != 0) continue; cur++; int n = 0; st.Push(s); lab[s] = cur; while (st.Count > 0) { int i = st.Pop(); int x = i % nx; double du = (x + .5) * vs - half, dw = (i / nx % nx + .5) * vs - half, dh = (i / nx / nx + .5) * vs - sh; if (du * du + dw * dw + dh * dh < sr * sr) n++; for (int d = 0; d < 6; d++) { if (d == 0 && x == nx - 1 || d == 1 && x == 0) continue; if ((d == 2 && i / nx % nx == nx - 1) || (d == 3 && i / nx % nx == 0)) continue; int j = i + st3[d]; if (j < 0 || j >= occ.Length || occ[j] == 0 || lab[j] != 0) continue; lab[j] = cur; st.Push(j); } } if (n > best) { best = n; bl = cur; } }
     int NX = nx + 2, NZ = nz + 6; var f = new float[NX * NX * NZ]; Parallel.For(0, nz, z => { for (int y = 0; y < nx; y++) for (int x = 0; x < nx; x++) if (lab[(z * nx + y) * nx + x] == bl) { f[((z + 4) * NX + y + 1) * NX + x + 1] = 1; } });
     f = Blur(f, NX, NX, NZ, 1.6); Biggest(f, NX, NX, NZ); int nf = Nets(f, NX, NX, NZ, half, vs, 4, outPly);
     return info + ", ubrano obrysem " + bgC + ", body " + evC + ", zustalo " + best + " voxelu, troj " + nf + ", " + sw.Elapsed.TotalSeconds.ToString("F1") + " s";
