@@ -14,6 +14,7 @@ h1{font-size:21px;margin:0 0 2px;overflow-wrap:anywhere}h2{font-size:15px;margin
 button{font:inherit;color:inherit;min-height:38px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer}
 button:hover{border-color:var(--muted)}button:focus-visible,input:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
 button[aria-pressed=true]{background:var(--text);color:var(--bg);font-weight:600}
+.lang{display:flex;gap:6px;margin-bottom:16px}.lang button{min-height:32px;font-size:13px}
 .col{display:grid;gap:8px}.key{display:grid;gap:4px;margin:10px 0}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px}
 input{font:inherit;color:inherit;width:100px;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 #wait{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
@@ -24,6 +25,7 @@ ul{margin:0;padding-left:18px}
 <body>
 <div id="stage"><canvas id="c"></canvas><div id="wait">Načítám model…</div></div>
 <aside>
+  <div class="lang" role="group" aria-label="Jazyk"><button data-lang="cs">Čeština</button><button data-lang="en">English</button></div>
   <h1 id="name"></h1><p id="sum" class="muted"></p>
   <h2>Zobrazení</h2>
   <div class="col">
@@ -48,6 +50,34 @@ ul{margin:0;padding-left:18px}
 <script>
 'use strict';
 const $ = id => document.getElementById(id), S = window.SKEN, cv = $('c');
+let lang = document.documentElement.lang === 'en' ? 'en' : 'cs';
+const EN = {
+  'Jazyk': 'Language', 'Načítám model…': 'Loading model…', 'Zobrazení': 'View', 'S texturou': 'With texture', 'Jen tvar': 'Shape only', 'Kvalita a díry': 'Quality and holes',
+  'vidí 5 a víc fotek': 'seen by 5 or more photos', 'vidí 3–4 fotky': 'seen by 3–4 photos', 'vidí 0–2 fotky, dofotit': 'seen by 0–2 photos, take more', 'okraj díry': 'edge of a hole',
+  'Bílé tečky jsou místa, odkud se fotilo. Další fotky udělej naproti červeným plochám, v mobilu přes „Dofotit“, a sken pošli znovu celý.': 'White dots show where the photos were taken from. Take more photos facing the red areas, using “Take more” on your phone, then send the whole scan again.',
+  'Nepoužité fotky': 'Unused photos', 'Skutečná velikost': 'Real size', 'Model zatím nemá měřítko. Klikni na Měřit, označ na modelu dva body a napiš jejich skutečnou vzdálenost.': 'The model has no scale yet. Click Measure, mark two points on the model and enter the real distance between them.',
+  'Měřit': 'Measure', 'Skutečná vzdálenost v milimetrech': 'Real distance in millimetres', 'Použít': 'Apply', 'Uložit': 'Save', 'GLB s texturou': 'GLB with texture', 'STL pro 3D tisk': 'STL for 3D printing',
+  'Otáčení levým tlačítkem, posun pravým, přiblížení kolečkem.': 'Left button rotates, right button moves, wheel zooms.',
+  'Vyhodnocuji fotku {0} z {1}…': 'Checking photo {0} of {1}…', 'Slabých míst: {0} % povrchu. Větších děr uvnitř modelu: {1}.': 'Weak areas: {0}% of the surface. Larger holes inside the model: {1}.',
+  'Klikni na první bod.': 'Click the first point.', 'Klikni na druhý bod.': 'Click the second point.', 'Vzdálenost {0} mm. Další klik začne nové měření.': 'Distance {0} mm. The next click starts a new measurement.', 'Kolik to má ve skutečnosti?': 'What is it in reality?',
+  'Model nemá měřítko, v tiskovém programu bude mít náhodnou velikost. Uložit i tak?': 'The model has no scale, so its size in the printing software will be random. Save anyway?',
+  'Vedle prohlížeče chybí soubor data.js.': 'The file data.js is missing next to the viewer.', 'Tento prohlížeč neumí WebGL 2.': 'This browser does not support WebGL 2.', 'Model se nepodařilo načíst: {0}': 'The model could not be loaded: {0}',
+  '{0} z {1} fotek, {2} trojúhelníků, výpočet {3} min': '{0} of {1} photos, {2} triangles, computed in {3} min', 'Tyto fotky se nepodařilo navázat na ostatní: {0}.': 'These photos could not be connected to the others: {0}.', ' a další': ' and more'
+};
+// Texty v češtině slouží zároveň jako klíče překladu, {0} je proměnná část.
+const T = (s, ...a) => (lang === 'en' && EN[s] || s).replace(/\{(\d)\}/g, (_, i) => a[i]);
+const texts = [];
+(function scanTexts(el) {
+  for (const n of el.childNodes) {
+    if (n.nodeType === 3 && n.data.trim()) texts.push([n, 'data', n.data]);
+    else if (n.nodeType === 1 && !/^(SCRIPT|STYLE)$/.test(n.tagName)) { for (const k of ['placeholder', 'aria-label', 'alt']) if (n.hasAttribute(k)) texts.push([n, k, n.getAttribute(k)]); scanTexts(n); }
+  }
+})(document.body);
+function translatePage() {
+  document.documentElement.lang = lang;
+  for (const [n, k, s] of texts) { const v = s.replace(s.trim(), () => T(s.trim())); if (k === 'data') n.data = v; else n.setAttribute(k, v); }
+  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+}
 const gl = cv.getContext('webgl2', { antialias: true });
 const V = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len: a => Math.hypot(...a), mul: (a, s) => a.map(x => x * s) };
 V.norm = a => V.mul(a, 1 / (V.len(a) || 1));
@@ -138,14 +168,15 @@ async function computeQuality() {
         const e = [c.pos[0] - x, c.pos[1] - y, c.pos[2] - z], N = welded.n, l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1;
         if ((e[0] * N[i * 3] + e[1] * N[i * 3 + 1] + e[2] * N[i * 3 + 2]) / (V.len(e) * l) > .3) count[i]++;
       }
-      $('holes').textContent = `Vyhodnocuji fotku ${q + 1} z ${cams.length}…`; await new Promise(r => setTimeout(r));
+      $('holes').textContent = T('Vyhodnocuji fotku {0} z {1}…', q + 1, cams.length); await new Promise(r => setTimeout(r));
     }
   }
   let bad = 0; for (const c of count) if (c < 3) bad++;
   for (const p of parts) { const q = new Float32Array(p.P.length / 3); for (let i = 0; i < q.length; i++) q[i] = count[W[p.off + i]]; gl.bindVertexArray(p.vao); attr(buf(q), 3, 1); gl.bindVertexArray(null); }
   const h = holes(); S.slabe = Math.round(bad / WN * 100); S.dery = h;
-  $('holes').textContent = `Slabých míst: ${S.slabe} % povrchu. Větších děr uvnitř modelu: ${h}.`; dirty = true;
+  holesText(); dirty = true;
 }
+const holesText = () => { if (S.dery !== undefined) $('holes').textContent = T('Slabých míst: {0} % povrchu. Větších děr uvnitř modelu: {1}.', S.slabe, S.dery); };
 let VP, eye;
 function draw() {
   requestAnimationFrame(draw); const dpr = Math.min(devicePixelRatio, 2), w = cv.clientWidth * dpr | 0, h = cv.clientHeight * dpr | 0;
@@ -172,9 +203,10 @@ function pick(x, y) {
   }
   return best < 1e30 ? [0, 1, 2].map(i => eye[i] + d[i] * best) : null;
 }
+const num = s => lang === 'en' ? String(s) : String(s).replace('.', ',');
 function measureText() {
   const d = marks.length === 2 ? V.len(V.sub(...marks)) : 0; $('mset').hidden = !d;
-  $('mres').textContent = !measuring ? '' : marks.length === 0 ? 'Klikni na první bod.' : marks.length === 1 ? 'Klikni na druhý bod.' : scale ? `Vzdálenost ${(d * scale).toFixed(1).replace('.', ',')} mm. Další klik začne nové měření.` : 'Kolik to má ve skutečnosti?';
+  $('mres').textContent = !measuring ? '' : marks.length === 0 ? T('Klikni na první bod.') : marks.length === 1 ? T('Klikni na druhý bod.') : scale ? T('Vzdálenost {0} mm. Další klik začne nové měření.', num((d * scale).toFixed(1))) : T('Kolik to má ve skutečnosti?');
 }
 const ptr = new Map(); let moved = 0;
 cv.oncontextmenu = e => e.preventDefault();
@@ -200,13 +232,20 @@ $('glb').onclick = () => {
   const rest = bin.subarray(20 + l), h = new Uint32Array([0x46546C67, 2, 20 + p.length + rest.length, p.length, 0x4E4F534A]); save([h, p, rest], '.glb');
 };
 $('stl').onclick = () => {
-  if (!scale && !confirm('Model nemá měřítko, v tiskovém programu bude mít náhodnou velikost. Uložit i tak?')) return;
+  if (!scale && !confirm(T('Model nemá měřítko, v tiskovém programu bude mít náhodnou velikost. Uložit i tak?'))) return;
   const n = parts.reduce((s, p) => s + p.I.length / 3, 0), b = new DataView(new ArrayBuffer(84 + n * 50)), k = scale || 100 / radius; b.setUint32(80, n, true); let o = 84;
   for (const { P, I } of parts) for (let t = 0; t < I.length; t += 3) { o += 12; for (let c = 0; c < 3; c++) { const i = I[t + c] * 3; b.setFloat32(o, P[i] * k, true); b.setFloat32(o + 4, -P[i + 2] * k, true); b.setFloat32(o + 8, P[i + 1] * k, true); o += 12; } o += 2; }
   save([b.buffer], '.stl');
 };
+function info() {
+  const faces = parts.reduce((s, p) => s + p.I.length / 3, 0), n = S.nepouzite.length;
+  $('sum').textContent = T('{0} z {1} fotek, {2} trojúhelníků, výpočet {3} min', S.fotek - n, S.fotek, faces.toLocaleString(lang === 'en' ? 'en-GB' : 'cs'), num(S.minut));
+  if (n) { $('unused').hidden = false; $('unusedT').textContent = T('Tyto fotky se nepodařilo navázat na ostatní: {0}.', S.nepouzite.slice(0, 20).join(', ') + (n > 20 ? T(' a další') : '')); }
+}
+for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => { lang = b.dataset.lang; translatePage(); if (MP && $('wait').hidden) { info(); holesText(); measureText(); } };
+translatePage();
 (async () => {
-  if (!S || !gl) { $('wait').textContent = gl ? 'Vedle prohlížeče chybí soubor data.js.' : 'Tento prohlížeč neumí WebGL 2.'; return; }
+  if (!S || !gl) { $('wait').textContent = T(gl ? 'Vedle prohlížeče chybí soubor data.js.' : 'Tento prohlížeč neumí WebGL 2.'); return; }
   document.title = $('name').textContent = S.nazev;
   await new Promise(r => setTimeout(r, 30));
   try {
@@ -214,10 +253,8 @@ $('stl').onclick = () => {
       'in vec3 P,N;in vec2 T;in float Q;uniform sampler2D s;uniform int mode;uniform vec3 eye;out vec4 o;void main(){vec3 n=normalize(N),e=normalize(eye-P);float l=.22+.78*abs(dot(n,normalize(e+vec3(.25,.45,.1))));if(mode==0)o=T.x<=0.&&T.y>=1.?vec4(.5*l,.5*l,.5*l,1.):texture(s,T);else if(mode==1)o=vec4(vec3(.8,.82,.81)*l,1);else{vec3 c=Q<2.5?vec3(.94,.42,.36):Q<4.5?vec3(.95,.72,.29):vec3(.3,.76,.54);o=vec4(c*l,1);}}');
     LP = prog('layout(location=0) in vec3 a;uniform mat4 m;uniform float s;void main(){gl_Position=m*vec4(a,1.);gl_Position.z-=.0005*gl_Position.w;gl_PointSize=s;}', 'uniform vec4 c;out vec4 o;void main(){o=c;}');
     await load();
-  } catch (e) { $('wait').textContent = 'Model se nepodařilo načíst: ' + e.message; return; }
-  const faces = parts.reduce((s, p) => s + p.I.length / 3, 0);
-  $('sum').textContent = `${S.fotek - S.nepouzite.length} z ${S.fotek} fotek, ${faces.toLocaleString('cs')} trojúhelníků, výpočet ${String(S.minut).replace('.', ',')} min`;
-  if (S.nepouzite.length) { $('unused').hidden = false; $('unusedT').textContent = 'Tyto fotky se nepodařilo navázat na ostatní: ' + S.nepouzite.slice(0, 20).join(', ') + (S.nepouzite.length > 20 ? ' a další' : '') + '.'; }
+  } catch (e) { $('wait').textContent = T('Model se nepodařilo načíst: {0}', e.message); return; }
+  info();
   $('wait').hidden = true; draw();
 })();
 </script>
