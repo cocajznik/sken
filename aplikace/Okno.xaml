@@ -73,7 +73,7 @@
             <StackPanel><TextBlock x:Name="Nazev" Style="{StaticResource Nadpis}"/><TextBlock x:Name="Info" Style="{StaticResource Popis}" Margin="0,3,0,0"/></StackPanel></DockPanel>
           <Grid Margin="0,18,0,0">
             <DockPanel x:Name="Hotovy">
-              <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0"><Button x:Name="UlozitStl" Style="{StaticResource Hlavni}" Content="Uložit STL" Margin="0,8,8,0"/><Button x:Name="UlozitGlb" Content="Uložit s texturou (GLB)" Margin="0,8,8,0"/><Button x:Name="Prohlizec" Content="Díry a kvalita" Margin="0,8,8,0"/><Button x:Name="Znovu" Content="Spočítat znovu" Margin="0,8,8,0"/></WrapPanel>
+              <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0"><Button x:Name="UlozitStl" Style="{StaticResource Hlavni}" Content="Uložit STL" Margin="0,8,8,0"/><Button x:Name="UlozitGlb" Content="Uložit s texturou (GLB)" Margin="0,8,8,0"/><Button x:Name="Prohlizec" Content="Díry a kvalita" Margin="0,8,8,0"/><Button x:Name="Spojit" Content="Spojit s jiným skenem" Margin="0,8,8,0"/><Button x:Name="Znovu" Content="Spočítat znovu" Margin="0,8,8,0"/></WrapPanel>
               <TextBlock x:Name="Rozmery" DockPanel.Dock="Bottom" Style="{StaticResource Popis}" Margin="0,12,0,0"/>
               <Border Background="#0F1214" CornerRadius="10" BorderBrush="{StaticResource Cara}" BorderThickness="1" ClipToBounds="True"><Grid x:Name="Platno" Background="Transparent" Cursor="SizeAll" ClipToBounds="True">
                 <Viewport3D x:Name="Scena" ClipToBounds="True"/><Image x:Name="Obrazek" Margin="30" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -90,6 +90,19 @@
               <TextBlock x:Name="CekaText" FontSize="16" FontWeight="SemiBold"/><TextBlock x:Name="CekaPopis" Style="{StaticResource Popis}" Margin="0,8,0,18"/>
               <StackPanel x:Name="Volby"/><StackPanel Orientation="Horizontal" Margin="0,12,0,0"><Button x:Name="Spocitat" Style="{StaticResource Hlavni}" Content="Spočítat model"/><Button x:Name="Zpet" Content="Zpět k modelu" Margin="8,0,0,0"/><Button x:Name="Zaznam" Content="Zobrazit záznam" Margin="8,0,0,0"/></StackPanel>
             </StackPanel></ScrollViewer>
+          </Grid>
+        </DockPanel>
+
+        <DockPanel x:Name="PanelSpojeni" Visibility="Collapsed" Margin="26,20,26,22">
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Nadpis}" Text="Spojit dva skeny"/>
+          <TextBlock DockPanel.Dock="Top" x:Name="SpojitNavod" Style="{StaticResource Popis}" MinHeight="38" Margin="0,6,0,0"/>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,16,0,0"><Button x:Name="SpojitStart" Style="{StaticResource Hlavni}" Content="Spojit"/><Button x:Name="SpojitPovrch" Content="Jen tvar" Margin="8,0,0,0"/><Button x:Name="SpojitZavrit" Content="Zpět k modelu" Margin="8,0,0,0"/></StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" x:Name="SpojitPrubeh" Margin="0,14,0,0"><TextBlock x:Name="SpojitStav"/><ProgressBar x:Name="SpojitPruh" Maximum="1" Margin="0,8,0,0"/></StackPanel>
+          <Grid Margin="0,16,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <DockPanel><DockPanel DockPanel.Dock="Top" Margin="0,0,0,8"><Button x:Name="ZpetBodA" DockPanel.Dock="Right" Style="{StaticResource Odkaz}" Content="Vrátit bod"/><TextBlock x:Name="NazevA" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></DockPanel>
+              <Border Background="#0F1214" CornerRadius="10" BorderBrush="{StaticResource Cara}" BorderThickness="1" ClipToBounds="True"><Grid x:Name="PlatnoA" Background="Transparent" Cursor="Cross" ClipToBounds="True"/></Border></DockPanel>
+            <DockPanel Grid.Column="2"><DockPanel DockPanel.Dock="Top" Margin="0,0,0,8"><Button x:Name="ZpetBodB" DockPanel.Dock="Right" Style="{StaticResource Odkaz}" Content="Vrátit bod"/><TextBlock x:Name="NazevB" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></DockPanel>
+              <Border Background="#0F1214" CornerRadius="10" BorderBrush="{StaticResource Cara}" BorderThickness="1" ClipToBounds="True"><Grid x:Name="PlatnoB" Background="Transparent" Cursor="Cross" ClipToBounds="True"/></Border></DockPanel>
           </Grid>
         </DockPanel>
 

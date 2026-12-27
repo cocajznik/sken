@@ -24,7 +24,7 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("3D sken")]
 [assembly: AssemblyProduct("3D sken")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 class Okno {
   const string Web = "https://cocajznik.github.io/sken/";
@@ -66,7 +66,7 @@ class Okno {
     K("UlozitStl", UlozitStl); K("UlozitGlb", UlozitGlb); K("Prohlizec", OtevriProhlizec); K("Znovu", () => { volbaVypoctu = true; Ukaz(vybrany); }); K("Zpet", () => { volbaVypoctu = false; Ukaz(vybrany); });
     K("Spocitat", () => Zarad(vybrany, Zvolena("Volby"))); K("Zaznam", () => { if (vybrany.Log != null && File.Exists(vybrany.Log)) Process.Start("notepad.exe", "\"" + vybrany.Log + "\""); });
     K("Povrch", () => { jenTvar = !jenTvar; Materialy(); });
-    VsechnyVolby();
+    VsechnyVolby(); PripravSpojeni();
     var ca = N<CheckBox>("Auto"); ca.IsChecked = auto; RoutedEventHandler zmenaAuto = (o, e) => { auto = ca.IsChecked == true; UlozNastaveni(); }; ca.Checked += zmenaAuto; ca.Unchecked += zmenaAuto;
     w.DragOver += (o, e) => { bool ok = e.Data.GetDataPresent(DataFormats.FileDrop); e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; if (ok) N<Border>("Pustit").Visibility = Visibility.Visible; };
     w.DragLeave += (o, e) => { N<Border>("Pustit").Visibility = Visibility.Collapsed; };
@@ -132,10 +132,12 @@ class Okno {
   static BitmapSource Obraz(string f, int sirka) { using (var s = File.OpenRead(f)) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = sirka; b.StreamSource = s; b.EndInit(); b.Freeze(); return b; } }
 
   void Ukaz(Sken s) {
-    bool jiny = s != vybrany || (s != null && s.Hotovo != null && model == null); vybrany = s; V("PanelNastaveni", false); V("Prazdno", s == null); V("Detail", s != null); if (s == null) return;
+    bool jiny = s != vybrany || (s != null && s.Hotovo != null && model == null); vybrany = s; V("PanelNastaveni", false); V("PanelSpojeni", false); V("Prazdno", s == null); V("Detail", s != null); if (s == null) return;
     bool vyp = s.Stav == Stav.Bezi || s.Stav == Stav.VeFronte, hot = s.Stav == Stav.Hotovo && !volbaVypoctu;
     V("Bezi", vyp); V("Hotovy", hot); V("Ceka", !vyp && !hot); N<TextBlock>("Nazev").Text = s.Nazev;
     N<TextBlock>("Info").Text = s.Hotovo == null ? Pipeline.Fotek(s.Fotek) : Pipeline.Jmeno(s.Kvalita) + ", " + J.T("použito " + s.Pouzito + " z " + s.Fotek + " fotek") + (s.Troj > 0 ? ", " + J.T(J.Cislo(s.Troj) + " trojúhelníků") : "") + ", " + J.T("výpočet " + Doba(s.Minut * 60));
+    if (s.Kvalita == "spojeny") N<TextBlock>("Info").Text = Pipeline.Jmeno(s.Kvalita) + ", " + Pipeline.Fotek(s.Fotek) + ", " + J.T(J.Cislo(s.Troj) + " trojúhelníků") + ", " + J.T("skeny na sebe sedí s odchylkou " + s.Odchylka.ToString("0.0#", J.C) + " %");
+    V("Znovu", s.Kvalita != "spojeny"); N<Button>("Spojit").IsEnabled = SpojenySken.Jde(s); ToolTipService.SetShowOnDisabled(N<Button>("Spojit"), true); N<Button>("Spojit").ToolTip = SpojenySken.Jde(s) ? null : J.T("Spojit jde jen skeny spočítané jako Přesný tvar");
     N<Button>("Prejmenovat").IsEnabled = N<Button>("Smazat").IsEnabled = !vyp; N<Button>("Znovu").IsEnabled = s.Zdroj != null; N<Button>("Znovu").ToolTip = s.Zdroj == null ? J.T("Původní fotky už nejsou v počítači") : null;
     if (vyp) { Postup(); return; }
     if (hot) { if (jiny) NactiModel(s); return; }
@@ -241,18 +243,22 @@ class Okno {
     g.MouseWheel += (o, e) => { dal = Math.Max(1.2, Math.Min(9, dal * Math.Pow(.999, e.Delta))); Kamera(); };
   }
   void Kamera() { var d = new Vector3D(Math.Cos(el) * Math.Sin(az), Math.Sin(el), Math.Cos(el) * Math.Cos(az)); kam.Position = new Point3D() + posun + d * dal; kam.LookDirection = -d * dal; kam.UpDirection = new Vector3D(-Math.Sin(el) * Math.Sin(az), Math.Cos(el), -Math.Sin(el) * Math.Cos(az)); }
+  // Síť pro náhled, posunutá do počátku a zmenšená na jednotnou velikost.
+  static MeshGeometry3D Trojrozmer(Model m, out double[] stred, out double k) {
+    float[] b; var sp = m.Spoj(out b); var no = new Vector3D[b.Length / 3];
+    for (int i = 0; i < m.I.Length; i += 3) { int x = sp[m.I[i]], y = sp[m.I[i + 1]], z = sp[m.I[i + 2]]; var u = new Vector3D(b[y * 3] - b[x * 3], b[y * 3 + 1] - b[x * 3 + 1], b[y * 3 + 2] - b[x * 3 + 2]); var v = new Vector3D(b[z * 3] - b[x * 3], b[z * 3 + 1] - b[x * 3 + 1], b[z * 3 + 2] - b[x * 3 + 2]); var n = Vector3D.CrossProduct(u, v); no[x] += n; no[y] += n; no[z] += n; }
+    double[] lo = { 1e30, 1e30, 1e30 }, hi = { -1e30, -1e30, -1e30 }; for (int i = 0; i < b.Length; i++) { lo[i % 3] = Math.Min(lo[i % 3], b[i]); hi[i % 3] = Math.Max(hi[i % 3], b[i]); } stred = new[] { (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2 }; k = 1.7 / Math.Max(hi[0] - lo[0], Math.Max(hi[1] - lo[1], hi[2] - lo[2]));
+    int nv = m.P.Length / 3; var P = new Point3DCollection(nv); var N3 = new Vector3DCollection(nv); var T = new PointCollection(nv);
+    for (int i = 0; i < nv; i++) { P.Add(new Point3D((m.P[i * 3] - (lo[0] + hi[0]) / 2) * k, (m.P[i * 3 + 1] - (lo[1] + hi[1]) / 2) * k, (m.P[i * 3 + 2] - (lo[2] + hi[2]) / 2) * k)); var n = no[sp[i]]; if (n.LengthSquared > 0) n.Normalize(); N3.Add(n); T.Add(new Point(m.UV[i * 2], m.UV[i * 2 + 1])); }
+    var me = new MeshGeometry3D { Positions = P, Normals = N3, TextureCoordinates = T, TriangleIndices = new Int32Collection(m.I) }; me.Freeze(); return me;
+  }
   async void NactiModel(Sken s) {
     int g = ++generace; model = null; geo = null; var sc = N<Viewport3D>("Scena"); sc.Children.Clear(); N<Image>("Obrazek").Source = s.Nahled; N<TextBlock>("Hlaska").Text = s.Nahled == null ? J.T("Načítám model…") : ""; N<TextBlock>("Rozmery").Text = ""; V("Povrch", false); N<Button>("UlozitStl").IsEnabled = false;
     try {
       Model m = null; double[] r = null; MeshGeometry3D me = null; BitmapSource tex = null; bool maly = false;
       await Task.Run(() => {
         m = Model.Nacti(Path.Combine(s.Hotovo, "model.glb")); r = m.Rozmery(); maly = m.Troj <= 400000; if (!maly) return;
-        tex = m.Textura(4096); float[] b; var sp = m.Spoj(out b); var no = new Vector3D[b.Length / 3];
-        for (int i = 0; i < m.I.Length; i += 3) { int x = sp[m.I[i]], y = sp[m.I[i + 1]], z = sp[m.I[i + 2]]; var u = new Vector3D(b[y * 3] - b[x * 3], b[y * 3 + 1] - b[x * 3 + 1], b[y * 3 + 2] - b[x * 3 + 2]); var v = new Vector3D(b[z * 3] - b[x * 3], b[z * 3 + 1] - b[x * 3 + 1], b[z * 3 + 2] - b[x * 3 + 2]); var n = Vector3D.CrossProduct(u, v); no[x] += n; no[y] += n; no[z] += n; }
-        double[] lo = { 1e30, 1e30, 1e30 }, hi = { -1e30, -1e30, -1e30 }; for (int i = 0; i < b.Length; i++) { lo[i % 3] = Math.Min(lo[i % 3], b[i]); hi[i % 3] = Math.Max(hi[i % 3], b[i]); } double k = 1.7 / Math.Max(hi[0] - lo[0], Math.Max(hi[1] - lo[1], hi[2] - lo[2]));
-        int nv = m.P.Length / 3; var P = new Point3DCollection(nv); var N3 = new Vector3DCollection(nv); var T = new PointCollection(nv);
-        for (int i = 0; i < nv; i++) { P.Add(new Point3D((m.P[i * 3] - (lo[0] + hi[0]) / 2) * k, (m.P[i * 3 + 1] - (lo[1] + hi[1]) / 2) * k, (m.P[i * 3 + 2] - (lo[2] + hi[2]) / 2) * k)); var n = no[sp[i]]; if (n.LengthSquared > 0) n.Normalize(); N3.Add(n); T.Add(new Point(m.UV[i * 2], m.UV[i * 2 + 1])); }
-        me = new MeshGeometry3D { Positions = P, Normals = N3, TextureCoordinates = T, TriangleIndices = new Int32Collection(m.I) }; me.Freeze();
+        tex = m.Textura(4096); double[] st; double me0; me = Trojrozmer(m, out st, out me0);
       });
       if (g != generace) return; model = m; s.Troj = m.Troj; VypisRozmery(s, r); N<Button>("UlozitStl").IsEnabled = true;
       if (!maly) { N<TextBlock>("Hlaska").Text = ""; N<Image>("Obrazek").Source = s.Nahled; return; }
@@ -297,6 +303,40 @@ class Okno {
     Process.Start(Path.Combine(vybrany.Hotovo, "prohlizec.html"));
   }
 
+  // ---- spojení dvou skenů ----
+  Pohled pa, pb; Sken sa, sb; bool spojTvar; CancellationTokenSource spojuje; int generaceSpoj;
+  void PripravSpojeni() {
+    pa = new Pohled(N<Grid>("PlatnoA"), Br("Tlum")) { Zmena = StavBodu }; pb = new Pohled(N<Grid>("PlatnoB"), Br("Tlum")) { Zmena = StavBodu }; K("Spojit", VyberDruhy); K("SpojitStart", Spoj); K("ZpetBodA", pa.Zpet); K("ZpetBodB", pb.Zpet);
+    K("SpojitZavrit", () => { if (spojuje != null) { spojuje.Cancel(); N<TextBlock>("SpojitStav").Text = J.T("Ruším…"); return; } Ukaz(sa); }); K("SpojitPovrch", () => { spojTvar = !spojTvar; pa.Povrch(spojTvar); pb.Povrch(spojTvar); N<Button>("SpojitPovrch").Content = J.T(spojTvar ? "S barvami" : "Jen tvar"); });
+  }
+  void VyberDruhy() {
+    if (spojuje != null) { Zprava("Jedno spojení ještě běží", "Počkej, až doběhne. Trvá to asi minutu."); return; }
+    var s = vybrany; var kdo = skeny.Where(x => x != s && SpojenySken.Jde(x)).ToList(); if (kdo.Count == 0) { Zprava("Chybí druhý sken", "Otoč předmět na jinou stranu, nafoť ho celý znovu jako nový sken a spočítej ho jako Přesný tvar. Pak půjdou oba spojit."); return; }
+    var p = new StackPanel(); p.Children.Add(new TextBlock { Text = J.T("Vyber sken téhož předmětu v jiné poloze."), Foreground = Br("Tlum"), Margin = new Thickness(0, 0, 0, 12) }); var l = new StackPanel(); Sken druhy = kdo[0];
+    foreach (var x in kdo) { var y = x; var t = new StackPanel { Orientation = Orientation.Horizontal }; t.Children.Add(new Image { Source = x.Nahled, Width = 40, Height = 40, Margin = new Thickness(0, 0, 10, 0) }); var u = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; u.Children.Add(new TextBlock { Text = x.Nazev, FontWeight = FontWeights.SemiBold }); u.Children.Add(new TextBlock { Text = x.Radek, Foreground = Br("Tlum"), FontSize = 12.5 }); t.Children.Add(u); var r = new RadioButton { Content = t, GroupName = "Druhy", IsChecked = x == druhy }; System.Windows.Automation.AutomationProperties.SetName(r, x.Nazev); r.Checked += (o, e) => druhy = y; l.Children.Add(r); }
+    p.Children.Add(new ScrollViewer { Content = l, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); if (!Dialog("S kterým skenem spojit?", p, "Vybrat", false, null, null)) return; OtevriSpojeni(s, druhy);
+  }
+  async void OtevriSpojeni(Sken a, Sken b) {
+    sa = a; sb = b; int g = ++generaceSpoj; V("Detail", false); V("PanelSpojeni", true); V("SpojitPrubeh", false); N<TextBlock>("NazevA").Text = a.Nazev; N<TextBlock>("NazevB").Text = b.Nazev; pa.Prazdny(J.T("Načítám model…")); pb.Prazdny(J.T("Načítám model…")); pa.Zamek = pb.Zamek = false; N<Button>("SpojitZavrit").Content = J.T("Zpět k modelu"); StavBodu();
+    foreach (var x in new[] { new { s = a, p = pa }, new { s = b, p = pb } }) try { Model m = null; MeshGeometry3D me = null; BitmapSource t = null; double[] st = null; double k = 0; await Task.Run(() => { m = Model.Nacti(Path.Combine(x.s.Hotovo, "model.glb")); t = m.Textura(4096); me = Trojrozmer(m, out st, out k); }); if (g != generaceSpoj) return; x.p.Nastav(m, me, t, st, k, spojTvar); } catch (Exception e) { if (g == generaceSpoj) x.p.Prazdny(J.T("Model nejde načíst. " + e.Message)); }
+  }
+  void StavBodu() {
+    int a = pa.Body.Count, b = pb.Body.Count; bool jde = a == 3 && b == 3; N<Button>("SpojitStart").IsEnabled = jde && spojuje == null; N<Button>("ZpetBodA").IsEnabled = a > 0 && spojuje == null; N<Button>("ZpetBodB").IsEnabled = b > 0 && spojuje == null;
+    N<TextBlock>("SpojitNavod").Text = J.T(jde ? "Body jsou označené. Srovnání už program doladí sám." : "Klepni na tři stejná místa na obou modelech, ve stejném pořadí. Tažením model otočíš, kolečkem přiblížíš. Malá nepřesnost nevadí, pořadí musí souhlasit.");
+  }
+  async void Spoj() {
+    if (spojuje != null || pa.Body.Count != 3 || pb.Body.Count != 3) return; Sken a = sa, b = sb; int g = generaceSpoj; var od = DateTime.Now; var c = spojuje = new CancellationTokenSource(); pa.Zamek = pb.Zamek = true; StavBodu(); V("SpojitPrubeh", true); var pr = N<ProgressBar>("SpojitPruh"); pr.Value = 0; N<TextBlock>("SpojitStav").Text = J.T("Srovnávám skeny"); N<Button>("SpojitZavrit").Content = J.T("Zrušit spojování");
+    double[][] ba = pa.Body.ToArray(), bb = pb.Body.ToArray(); Model ma = pa.M, mb = pb.M; string cil = null, ch = null; Shoda s = null; Dil A = null, B = null; Action<double> po = x => UI(() => pr.Value = x);
+    try {
+      await Task.Run(() => { A = SpojenySken.Nacti(a, ma); B = SpojenySken.Nacti(b, mb); s = Spojeni.Srovnej(A, B, ba, bb, x => po(.05 + .3 * x), c.Token); });
+      if ((s.Odchylka < .012 && s.Souhlas > .35 && s.Body < .12) || Potvrd("Skeny na sebe dobře nesedí", "Buď body neoznačují stejná místa, nebo se předmět mezi skeny změnil. Zkus body označit znovu.", "Spojit i tak", true)) {
+        N<TextBlock>("SpojitStav").Text = J.T("Skládám společný povrch"); await Task.Run(() => { List<Cam> km; var m = Spojeni.Spoj(A, B, s, x => po(.35 + .6 * x), c.Token, out km); cil = SpojenySken.Uloz(m, km, a, b, s, ma.Rozmery().Max(), mb.Rozmery().Max(), (DateTime.Now - od).TotalMinutes); });
+      }
+    } catch (OperationCanceledException) { } catch (AggregateException e) { ch = e.Flatten().InnerExceptions[0].Message; } catch (Exception e) { ch = e.Message; }
+    spojuje = null; pa.Zamek = pb.Zamek = false; V("SpojitPrubeh", false); N<Button>("SpojitZavrit").Content = J.T("Zpět k modelu"); StavBodu(); if (ch != null) { Zprava("Skeny se nepodařilo spojit", ch); return; } if (cil == null) return;
+    bool tady = g == generaceSpoj && ((UIElement)w.FindName("PanelSpojeni")).IsVisible; var h = Pipeline.CtiHotovy(cil); vyber = true; skeny.Insert(0, h); vyber = false; NactiNahled(h); if (tady) { volbaVypoctu = false; Vyber(h); }
+  }
+
   // ---- úpravy ----
   void Prejmenovat() { var s = vybrany; var t = new TextBox { Text = s.Nazev }; t.SelectAll(); System.Windows.Automation.AutomationProperties.SetName(t, J.T("Název")); if (!Dialog("Přejmenovat sken", t, "Přejmenovat", false, null, t) || t.Text.Trim() == "") return; s.Nazev = t.Text.Trim(); Pipeline.UlozPoznamky(s); Ukaz(s); }
   void Smazat() {
@@ -313,7 +353,7 @@ class Okno {
   void OtevriNahrat() { Directory.CreateDirectory(Pipeline.Schranka); Otevri(Pipeline.Schranka); }
   async void Kopiruj(string n) { try { Clipboard.SetText(Web); } catch (COMException) { return; } var b = N<Button>(n); object p = b.Content; b.Content = J.T("Zkopírováno"); b.IsEnabled = false; await Task.Delay(1500); b.Content = p; b.IsEnabled = true; }
   async void Nastaveni(bool v) {
-    if (!v) { Ukaz(vybrany); return; } V("Prazdno", false); V("Detail", false); V("PanelNastaveni", true); N<TextBlock>("Misto").Text = J.T("Počítám…"); long[] q = await Task.Run(() => new[] { Pipeline.Velikost(Pipeline.Prace), Pipeline.Velikost(Pipeline.HotovoDir), Pipeline.Velikost(Pipeline.Prijate) });
+    if (!v) { Ukaz(vybrany); return; } V("Prazdno", false); V("Detail", false); V("PanelSpojeni", false); V("PanelNastaveni", true); N<TextBlock>("Misto").Text = J.T("Počítám…"); long[] q = await Task.Run(() => new[] { Pipeline.Velikost(Pipeline.Prace), Pipeline.Velikost(Pipeline.HotovoDir), Pipeline.Velikost(Pipeline.Prijate) });
     N<TextBlock>("Misto").Text = J.T("Modely " + Pipeline.Vel(q[1]) + ", fotky " + Pipeline.Vel(q[2]) + ", mezivýsledky " + Pipeline.Vel(q[0]) + ". Mezivýsledky už nejsou potřeba."); N<Button>("Uklidit").IsEnabled = q[0] > 0 && bezi == null; N<Button>("Uklidit").ToolTip = bezi != null ? J.T("Půjde to, až doběhne výpočet") : null;
   }
   async void Uklidit() {

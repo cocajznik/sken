@@ -17,7 +17,7 @@ using System.Windows.Media;
 enum Stav { Hotovo, Ceka, VeFronte, Bezi, Chyba }
 
 class Sken : INotifyPropertyChanged {
-  public string Id, Zdroj, Hotovo, Kvalita, Chyba, Log; public int Fotek, Pouzito, Troj; public double Minut, Mm; public DateTime Datum; public Stav Stav; public string Postup = "";
+  public string Id, Zdroj, Hotovo, Kvalita, Chyba, Log; public int Fotek, Pouzito, Troj; public double Minut, Mm, Odchylka; public DateTime Datum; public Stav Stav; public string Postup = "";
   string nazev = ""; ImageSource nahled;
   public string Nazev { get { return nazev; } set { nazev = value; Zmena("Nazev"); } }
   public ImageSource Nahled { get { return nahled; } set { nahled = value; Zmena("Nahled"); } }
@@ -46,7 +46,7 @@ static class Pipeline {
   public static string Prace { get { return Path.Combine(Koren, "prace"); } }
   static string Zpracovano { get { return Path.Combine(Koren, "zpracovano.txt"); } }
   public static readonly string[] Kvality = { "tvar", "rychla", "vysoka", "maximalni" };
-  public static string Jmeno(string k) { return J.T(k == "tvar" ? "Přesný tvar" : k == "rychla" ? "Rychlý náhled" : k == "maximalni" ? "Maximální detaily" : "Jemné detaily"); }
+  public static string Jmeno(string k) { return J.T(k == "tvar" ? "Přesný tvar" : k == "spojeny" ? "Spojeno ze dvou skenů" : k == "rychla" ? "Rychlý náhled" : k == "maximalni" ? "Maximální detaily" : "Jemné detaily"); }
   public static string PopisKvality(string k) {
     return J.T(k == "tvar" ? "Jen předmět bez stolu, bez propadů na lesklých místech. Asi 2 minuty."
       : k == "rychla" ? "Předmět i okolí, hrubší povrch. Několik minut."
@@ -71,7 +71,7 @@ static class Pipeline {
       string r; using (var t = new StreamReader(data, Encoding.UTF8)) r = t.ReadLine();
       var j = (Dictionary<string, object>)Js().DeserializeObject(r.Substring(r.IndexOf('{')).TrimEnd(';')); var p = CtiJson(Path.Combine(dir, "aplikace.json"));
       object np; int nepouz = j.TryGetValue("nepouzite", out np) && np is object[] ? ((object[])np).Length : 0;
-      var s = new Sken { Id = Path.GetFileName(dir), Hotovo = dir, Stav = Stav.Hotovo, Kvalita = S(j, "kvalita") ?? "vysoka", Fotek = (int)D(j, "fotek"), Troj = (int)D(j, "trojuhelniku"), Minut = D(j, "minut"), Zdroj = S(j, "zdroj"), Log = S(j, "log"), Mm = D(p, "mm"), Datum = File.GetLastWriteTime(Path.Combine(dir, "model.glb")) };
+      var s = new Sken { Id = Path.GetFileName(dir), Hotovo = dir, Stav = Stav.Hotovo, Kvalita = S(j, "kvalita") ?? "vysoka", Fotek = (int)D(j, "fotek"), Troj = (int)D(j, "trojuhelniku"), Minut = D(j, "minut"), Zdroj = S(j, "zdroj"), Log = S(j, "log"), Mm = D(p, "mm"), Odchylka = D(j, "odchylka"), Datum = File.GetLastWriteTime(Path.Combine(dir, "model.glb")) };
       s.Pouzito = s.Fotek - nepouz; s.Nazev = S(p, "nazev") ?? S(j, "nazev") ?? s.Id;
       if (s.Zdroj == null) s.Zdroj = Path.Combine(Prijate, s.Id); if (!Directory.Exists(s.Zdroj)) s.Zdroj = null;
       return s;
@@ -90,7 +90,7 @@ static class Pipeline {
 
   public static List<Sken> CtiVse() {
     var l = new List<Sken>(); Directory.CreateDirectory(HotovoDir); Directory.CreateDirectory(Prijate);
-    foreach (var d in Directory.GetDirectories(HotovoDir)) { var s = CtiHotovy(d); if (s != null) l.Add(s); }
+    foreach (var d in Directory.GetDirectories(HotovoDir)) { if (d.EndsWith(".tmp")) continue; var s = CtiHotovy(d); if (s != null) l.Add(s); }
     foreach (var d in Directory.GetDirectories(Prijate)) {
       if (d.EndsWith(".tmp") || l.Any(s => s.Hotovo != null && s.Zdroj != null && string.Equals(s.Zdroj, d, StringComparison.OrdinalIgnoreCase))) continue;
       var p = CtiPrijaty(d); if (p != null) l.Add(p);

@@ -10,7 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 class Model {
-  public float[] P, UV; public int[] I; public byte[] Jpg;
+  public float[] P, UV; public int[] I; public byte[] Jpg; public double[] Matice = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
   public int Troj { get { return I.Length / 3; } }
 
   public static Model Nacti(string cesta) {
@@ -28,13 +28,25 @@ class Model {
     m.Jpg = new byte[C(bv[3], "byteLength")]; Buffer.BlockCopy(b, z + C(bv[3], "byteOffset"), m.Jpg, 0, m.Jpg.Length);
     object mo;
     if (((Dictionary<string, object>)((object[])j["nodes"])[0]).TryGetValue("matrix", out mo)) {
-      var q = Array.ConvertAll((object[])mo, v => Convert.ToDouble(v));
+      var q = m.Matice = Array.ConvertAll((object[])mo, v => Convert.ToDouble(v));
       for (int i = 0; i < m.P.Length; i += 3) {
         double x = m.P[i], y = m.P[i + 1], w = m.P[i + 2];
         for (int k = 0; k < 3; k++) m.P[i + k] = (float)(q[k] * x + q[4 + k] * y + q[8 + k] * w + q[12 + k]);
       }
     }
     return m;
+  }
+
+  // GLB se stejným uspořádáním, jaké dělá skenuj.ps1. Body už jsou postavené na výšku.
+  public void UlozGlb(string cil) {
+    Func<double, string> F = x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture); float[] mn = { 1e30f, 1e30f, 1e30f }, mx = { -1e30f, -1e30f, -1e30f }; for (int i = 0; i < P.Length; i++) { mn[i % 3] = Math.Min(mn[i % 3], P[i]); mx[i % 3] = Math.Max(mx[i % 3], P[i]); }
+    Func<float[], string> A = x => "[" + F(x[0]) + "," + F(x[1]) + "," + F(x[2]) + "]"; int lp = P.Length * 4, lu = UV.Length * 4, li = I.Length * 4, pad = (4 - Jpg.Length % 4) % 4, vse = lp + lu + li + Jpg.Length + pad;
+    string js = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"3DSken\"},\"extensionsUsed\":[\"KHR_materials_unlit\"],\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0,\"matrix\":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1},\"indices\":2,\"material\":0}]}],"
+      + "\"materials\":[{\"doubleSided\":true,\"extensions\":{\"KHR_materials_unlit\":{}},\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicFactor\":0}}],\"textures\":[{\"source\":0,\"sampler\":0}],\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":33071,\"wrapT\":33071}],\"images\":[{\"mimeType\":\"image/jpeg\",\"bufferView\":3}],"
+      + "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":" + P.Length / 3 + ",\"type\":\"VEC3\",\"min\":" + A(mn) + ",\"max\":" + A(mx) + "},{\"bufferView\":1,\"componentType\":5126,\"count\":" + UV.Length / 2 + ",\"type\":\"VEC2\"},{\"bufferView\":2,\"componentType\":5125,\"count\":" + I.Length + ",\"type\":\"SCALAR\"}],"
+      + "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":" + lp + "},{\"buffer\":0,\"byteOffset\":" + lp + ",\"byteLength\":" + lu + "},{\"buffer\":0,\"byteOffset\":" + (lp + lu) + ",\"byteLength\":" + li + "},{\"buffer\":0,\"byteOffset\":" + (lp + lu + li) + ",\"byteLength\":" + Jpg.Length + "}],\"buffers\":[{\"byteLength\":" + vse + "}]}";
+    while (js.Length % 4 != 0) js += " "; var t = new byte[lp + lu + li]; Buffer.BlockCopy(P, 0, t, 0, lp); Buffer.BlockCopy(UV, 0, t, lp, lu); Buffer.BlockCopy(I, 0, t, lp + lu, li);
+    using (var o = new BinaryWriter(File.Create(cil))) { o.Write(0x46546C67u); o.Write(2u); o.Write((uint)(28 + js.Length + vse)); o.Write((uint)js.Length); o.Write(0x4E4F534Au); o.Write(Encoding.ASCII.GetBytes(js)); o.Write((uint)vse); o.Write(0x004E4942u); o.Write(t); o.Write(Jpg); o.Write(new byte[pad]); }
   }
 
   // Délka, šířka (nejmenší obdélník při pohledu shora) a výška v jednotkách modelu.
