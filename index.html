@@ -22,6 +22,7 @@ input[type=text]{width:100%;height:48px;padding:0 14px;border-radius:var(--r);bo
 .row{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}.row>*{flex:1 1 140px}
 .seg{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:12px 0 6px}
 .seg button{flex:1;border:0;border-radius:0;background:none}.seg button[aria-pressed=true]{background:var(--text);color:var(--bg);font-weight:650}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.lang{display:flex;gap:6px}.lang button{min-height:44px;min-width:48px;padding:0 10px;font-size:14px}.lang button[aria-pressed=true]{background:var(--text);color:var(--bg);font-weight:650}
 .scan{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .scan>div{flex:1;min-width:0}.scan b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ul{padding-left:20px;margin:0 0 12px}li{margin:5px 0}
@@ -52,7 +53,7 @@ button.del{background:var(--bad);border-color:var(--bad);color:#1c0603;font-weig
 </head>
 <body>
 <main id="home" class="page">
-  <h1>3D sken</h1>
+  <div class="top"><h1>3D sken</h1><div class="lang" role="group" aria-label="Jazyk"><button data-lang="cs" aria-label="Čeština">CZ</button><button data-lang="en" aria-label="English">EN</button></div></div>
   <p class="muted">Tady předmět nafotíš. Model pak spočítá tvůj počítač.</p>
   <label for="name">Název skenu</label>
   <input id="name" type="text" maxlength="40" placeholder="např. Soška" autocomplete="off">
@@ -70,6 +71,7 @@ button.del{background:var(--bad);border-color:var(--bad);color:#1c0603;font-weig
     <li>Sklo, lesklý kov a zrcadla se naskenovat nedají.</li>
   </ul>
   <div id="scansBox" hidden><h2>Uložené skeny</h2><div id="scans"></div></div>
+  <p id="ver" class="muted" style="margin-top:28px;font-size:13px"></p>
 </main>
 
 <div id="cam" hidden>
@@ -108,7 +110,47 @@ button.del{background:var(--bad);border-color:var(--bad);color:#1c0603;font-weig
 'use strict';
 const $ = id => document.getElementById(id);
 const show = id => { for (const p of ['home', 'cam', 'review']) $(p).hidden = p !== id; scrollTo(0, 0); };
-const plural = (n, a, b, c) => n + ' ' + (n === 1 ? a : n > 1 && n < 5 ? b : c);
+const VERSION = '1.1.0';
+let lang = 'cs'; try { lang = localStorage.getItem('jazyk') === 'en' ? 'en' : 'cs'; } catch (e) { }
+const EN = {
+  'Jazyk': 'Language', '3D sken': '3D scan', '3D sken – focení': '3D scan – capture', 'Verze {0}': 'Version {0}', 'Tady předmět nafotíš. Model pak spočítá tvůj počítač.': 'Photograph the object here. Your computer then computes the model.',
+  'Název skenu': 'Scan name', 'např. Soška': 'e.g. Figurine', 'Co skenuješ': 'What you are scanning', 'Předmět': 'Object', 'Volně': 'Free', 'Začít fotit': 'Start capturing',
+  'Aby byl model dobrý': 'For a good model', 'Předmět nech stát a obcházej ho. Neotáčej s ním.': 'Leave the object still and walk around it. Do not turn it.', 'Rovnoměrné světlo, žádný blesk ani ostré stíny.': 'Even light, no flash and no hard shadows.',
+  'Jednobarevnou podložku nahraď novinami nebo vzorovanou látkou.': 'Replace a plain surface with newspaper or patterned fabric.', 'Sklo, lesklý kov a zrcadla se naskenovat nedají.': 'Glass, shiny metal and mirrors cannot be scanned.', 'Uložené skeny': 'Saved scans',
+  'Připravuji fotoaparát…': 'Starting the camera…', 'Mapa nafocených pohledů': 'Map of captured views', 'Auto: ano': 'Auto: on', 'Auto: ne': 'Auto: off', 'Vyfotit': 'Take photo', 'Hotovo': 'Done',
+  'v pořádku': 'good', 'slabé': 'weak', 'chybí': 'missing', 'Kde hrozí díry': 'Where holes are likely', 'Dofotit': 'Take more', 'Přidat z galerie': 'Add from gallery',
+  'Fotky z aplikace Fotoaparát mají vyšší rozlišení než snímky odsud. Na nejjemnější detaily jimi sken doplň, nebo ho z nich celý slož.': 'Photos from the Camera app have a higher resolution than the ones taken here. Add them for the finest detail, or build the whole scan from them.',
+  'Poslat do počítače': 'Send to the computer', 'Ulož soubor do složky': 'Save the file to the', 'na OneDrivu.': 'folder on OneDrive.', 'Připravit soubor': 'Prepare file', 'Fotky': 'Photos',
+  'Klepnutím fotky označíš, pak je smažeš najednou.': 'Tap photos to select them, then delete them all at once.', 'Označit slabé': 'Select weak', 'Označit vše': 'Select all', 'Zrušit výběr': 'Clear selection', 'Zpět na začátek': 'Back to start',
+  'zespodu a z boku': 'from below and the side', 'šikmo shora': 'from above at an angle', 'shora': 'from the top',
+  'Je tu málo světla, fotky budou zrnité': 'Too little light, photos will be grainy', 'Pomaleji, obraz se rozmazává': 'Slower, the picture is blurring', 'Moc velký skok. Vrať se k poslední fotce': 'Too big a jump. Go back to the last photo', 'Červená místa nemají detaily, hrozí tam díra': 'Red areas lack detail, a hole is likely there',
+  'Namiř na předmět a vyfoť první snímek': 'Point at the object and take the first photo', 'Vyfoť první snímek a pomalu se posouvej': 'Take the first photo and move slowly', 'Pokračuj pomalu, ať se fotky překrývají': 'Keep going slowly so the photos overlap',
+  'Obcházej dál dokola. Šedá místa na mapě chybí': 'Keep walking around. Grey spots on the map are missing', 'Všechny pohledy jsou hotové': 'All views are done', 'Tahle výška je hotová. Zvedni fotoaparát výš': 'This height is done. Raise the camera', 'Tahle výška je hotová. Jdi s fotoaparátem níž': 'This height is done. Lower the camera',
+  'V zařízení došlo místo. Pošli sken do počítače': 'The device is out of space. Send the scan to the computer', 'Fotku se nepodařilo uložit': 'The photo could not be saved', 'rozmazaná': 'blurry', 'málo detailů': 'little detail',
+  'Fotoaparát funguje jen na adrese začínající https://. Fotky můžeš přidat i z galerie.': 'The camera only works on an address starting with https://. You can also add photos from the gallery.', 'Stránka nemá povolený fotoaparát. Povol ho v nastavení Safari pro tuto stránku.': 'This page is not allowed to use the camera. Allow it in the Safari settings for this website.', 'Fotoaparát se nepodařilo spustit.': 'The camera could not be started.',
+  ', z toho slabých {0}': ', {0} of them weak', 'Úplně chybí pohledy {0}.': 'Views {0} are missing completely.', 'Pohledy {0}: souvislá mezera asi {1}°.': 'Views {0}: a continuous gap of about {1}°.', 'Fotek je málo. Pro dobrý model jich udělej aspoň 60.': 'There are too few photos. Take at least 60 for a good model.',
+  '. Smaž je a tato místa dofoť.': '. Delete them and photograph those spots again.', ' velké plochy bez detailů. Zkus jiné světlo nebo bližší záběr.': ' large areas without detail. Try different light or a closer shot.', 'Na fotkách žádný problém nevidím. Skutečné díry ukáže prohlížeč modelu v počítači.': 'No problems found in the photos. The model viewer on the computer shows the actual holes.',
+  'Fotka {0}': 'Photo {0}', 'Smazat {0}': 'Delete {0}', 'Smazat {0}? Nejde to vrátit.': 'Delete {0}? This cannot be undone.', 'Fotky se nepodařilo smazat.': 'The photos could not be deleted.', 'Přidávám {0} z {1}…': 'Adding {0} of {1}…', '{0} se nepodařilo přidat.': '{0} could not be added.',
+  'Připravuji…': 'Preparing…', 'Uložit na OneDrive ({0} MB)': 'Save to OneDrive ({0} MB)', 'Uložit část {0} z {1} ({2} MB)': 'Save part {0} of {1} ({2} MB)', 'Soubor se nepodařilo připravit. Zavři ostatní aplikace a zkus to znovu.': 'The file could not be prepared. Close other apps and try again.',
+  'Odesláno – {0}': 'Sent – {0}', 'Staženo – přesuň soubor na OneDrive': 'Downloaded – move the file to OneDrive', 'Otevřít': 'Open', 'Smazat': 'Delete', 'Smazat sken „{0}“ i s fotkami z tohoto zařízení?': 'Delete the scan “{0}” and its photos from this device?', 'Sken {0}': 'Scan {0}',
+  'Věc, kterou obejdeš dokola: soška, bota, židle. Mapa ti ukáže chybějící pohledy.': 'Something you can walk around: a figurine, a shoe, a chair. The map shows which views are missing.', 'Zeď, místnost nebo velký objekt. Hlídá se jen návaznost a kvalita fotek.': 'A wall, a room or a large object. Only overlap and photo quality are checked.'
+};
+const EN_N = { 'fotka': ['photo', 'photos'], 'fotku': ['photo', 'photos'], 'fotka je rozmazaná': ['photo is blurry', 'photos are blurry'], 'fotka má': ['photo has', 'photos have'] };
+const plural = (n, a, b, c) => n + ' ' + (lang === 'en' ? EN_N[a][n === 1 ? 0 : 1] : n === 1 ? a : n > 1 && n < 5 ? b : c);
+// Texty v češtině slouží zároveň jako klíče překladu, {0} je proměnná část.
+const T = (s, ...a) => (lang === 'en' && EN[s] || s).replace(/\{(\d)\}/g, (_, i) => a[i]);
+const texts = [];
+(function scanTexts(el) {
+  for (const n of el.childNodes) {
+    if (n.nodeType === 3 && n.data.trim()) texts.push([n, 'data', n.data]);
+    else if (n.nodeType === 1 && !/^(SCRIPT|STYLE)$/.test(n.tagName)) { for (const k of ['placeholder', 'aria-label', 'alt']) if (n.hasAttribute(k)) texts.push([n, k, n.getAttribute(k)]); scanTexts(n); }
+  }
+})(document.body);
+function translatePage() {
+  document.documentElement.lang = lang;
+  for (const [n, k, s] of texts) { const v = s.replace(s.trim(), () => T(s.trim())); if (k === 'data') n.data = v; else n.setAttribute(k, v); }
+  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+}
 
 /* ---------- úložiště v prohlížeči ---------- */
 const dbP = new Promise((ok, ko) => {
@@ -237,7 +279,7 @@ function drawTiles(t, fr) {
 const median = a => { const s = [...a].sort((p, q) => p - q); return s[s.length >> 1] || 0; };
 
 /* ---------- focení ---------- */
-function say(t, s) { const m = $('msg'); if (m.textContent !== t) m.textContent = t; m.dataset.s = s || ''; }
+function say(t, s) { const m = $('msg'); t = T(t); if (m.textContent !== t) m.textContent = t; m.dataset.s = s || ''; }
 function tick() {
   const v = $('v'); if (!v.videoWidth || busy) return;
   const fr = toGray(v, v.videoWidth, v.videoHeight), t = tiles(fr), now = performance.now();
@@ -288,7 +330,7 @@ async function add(blob, src, w, h, o, fr, from) {
   const { blob: _, ...m } = p; meta.push(m);
   scan.count = meta.length; scan.dirty = true; await db('scans', 'readwrite', st => st.put(scan));
 }
-function setAuto() { $('auto').setAttribute('aria-pressed', auto); $('auto').textContent = 'Auto: ' + (auto ? 'ano' : 'ne'); }
+function setAuto() { $('auto').setAttribute('aria-pressed', auto); $('auto').textContent = T(auto ? 'Auto: ano' : 'Auto: ne'); }
 
 async function openCam() {
   // iOS dovolí žádost o senzory jen přímo z klepnutí, proto je první.
@@ -314,24 +356,24 @@ function runs(a) { // nejdelší souvislá mezera v kruhu
   if (a.every(x => !x)) return a.length; let best = 0, k = 0; for (const x of [...a, ...a]) { k = x ? 0 : k + 1; best = Math.max(best, k); } return best;
 }
 function review() {
-  show('review'); $('rName').textContent = scan.name; $('parts').replaceChildren(); $('prep').hidden = false;
+  show('review'); $('rName').textContent = scan.name; $('parts').replaceChildren(); $('prep').hidden = false; $('prep').textContent = T('Připravit soubor');
   const weak = meta.filter(p => p.weak), aimed = meta.filter(p => p.o), obj = scan.mode === 'obj' && aimed.length > 0;
-  $('rSum').textContent = plural(meta.length, 'fotka', 'fotky', 'fotek') + (weak.length ? ', z toho slabých ' + weak.length : '');
+  $('rSum').textContent = plural(meta.length, 'fotka', 'fotky', 'fotek') + (weak.length ? T(', z toho slabých {0}', weak.length) : '');
   $('domeBig').hidden = $('domeKey').hidden = !obj; if (obj) drawDome($('domeBig'), false);
   const out = [];
   if (obj) coverage().forEach((c, r) => {
     const miss = c.filter(x => !x).length, gap = Math.round(runs(c) * 360 / c.length);
-    if (miss === c.length) out.push('Úplně chybí pohledy ' + RINGS[r].name + '.');
-    else if (gap >= 40) out.push('Pohledy ' + RINGS[r].name + ': souvislá mezera asi ' + gap + '°.');
+    if (miss === c.length) out.push(T('Úplně chybí pohledy {0}.', T(RINGS[r].name)));
+    else if (gap >= 40) out.push(T('Pohledy {0}: souvislá mezera asi {1}°.', T(RINGS[r].name), gap));
   });
-  if (meta.length < 40) out.push('Fotek je málo. Pro dobrý model jich udělej aspoň 60.');
+  if (meta.length < 40) out.push(T('Fotek je málo. Pro dobrý model jich udělej aspoň 60.'));
   const blur = weak.filter(p => p.weak === 'rozmazaná').length, flat = weak.length - blur;
-  if (blur) out.push(plural(blur, 'fotka je rozmazaná', 'fotky jsou rozmazané', 'fotek je rozmazaných') + '. Smaž je a tato místa dofoť.');
-  if (flat) out.push(plural(flat, 'fotka má', 'fotky mají', 'fotek má') + ' velké plochy bez detailů. Zkus jiné světlo nebo bližší záběr.');
-  $('problems').replaceChildren(...(out.length ? out : ['Na fotkách žádný problém nevidím. Skutečné díry ukáže prohlížeč modelu v počítači.']).map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  if (blur) out.push(plural(blur, 'fotka je rozmazaná', 'fotky jsou rozmazané', 'fotek je rozmazaných') + T('. Smaž je a tato místa dofoť.'));
+  if (flat) out.push(plural(flat, 'fotka má', 'fotky mají', 'fotek má') + T(' velké plochy bez detailů. Zkus jiné světlo nebo bližší záběr.'));
+  $('problems').replaceChildren(...(out.length ? out : [T('Na fotkách žádný problém nevidím. Skutečné díry ukáže prohlížeč modelu v počítači.')]).map(t => Object.assign(document.createElement('li'), { textContent: t })));
   $('thumbs').replaceChildren(...meta.map(p => {
-    const b = document.createElement('button'), i = new Image(); i.src = p.thumb; i.alt = 'Fotka ' + p.n; b.append(i);
-    if (p.weak) { b.className = 'weak'; b.append(Object.assign(document.createElement('span'), { textContent: p.weak })); }
+    const b = document.createElement('button'), i = new Image(); i.src = p.thumb; i.alt = T('Fotka {0}', p.n); b.append(i);
+    if (p.weak) { b.className = 'weak'; b.append(Object.assign(document.createElement('span'), { textContent: T(p.weak) })); }
     b.onclick = () => { picked.has(p) ? picked.delete(p) : picked.add(p); showPicked(); };
     return b;
   }));
@@ -341,22 +383,22 @@ function review() {
 const picked = new Set();
 function showPicked() {
   [...$('thumbs').children].forEach((b, i) => b.setAttribute('aria-pressed', picked.has(meta[i])));
-  $('selBar').hidden = !picked.size; $('selDel').textContent = 'Smazat ' + plural(picked.size, 'fotku', 'fotky', 'fotek');
+  $('selBar').hidden = !picked.size; $('selDel').textContent = T('Smazat {0}', plural(picked.size, 'fotku', 'fotky', 'fotek'));
 }
 async function deletePicked() {
-  const del = [...picked]; if (!del.length || !confirm('Smazat ' + plural(del.length, 'fotku', 'fotky', 'fotek') + '? Nejde to vrátit.')) return;
+  const del = [...picked]; if (!del.length || !confirm(T('Smazat {0}? Nejde to vrátit.', plural(del.length, 'fotku', 'fotky', 'fotek')))) return;
   $('selDel').disabled = true;
   try {
     await db('photos', 'readwrite', s => { for (const p of del) s.delete([p.scan, p.n]); });
     meta = meta.filter(p => !del.includes(p)); scan.count = meta.length; scan.dirty = true; await db('scans', 'readwrite', s => s.put(scan));
     const y = scrollY; review(); scrollTo(0, y);
-  } catch (e) { alert('Fotky se nepodařilo smazat.'); }
+  } catch (e) { alert(T('Fotky se nepodařilo smazat.')); }
   $('selDel').disabled = false;
 }
 async function importFiles(files) {
   let bad = 0, k = 0;
   for (const f of files) {
-    $('rSum').textContent = `Přidávám ${++k} z ${files.length}…`;
+    $('rSum').textContent = T('Přidávám {0} z {1}…', ++k, files.length);
     try {
       const url = URL.createObjectURL(f), im = new Image(); im.src = url; await im.decode();
       const w = im.naturalWidth, h = im.naturalHeight; let blob = f;
@@ -365,7 +407,7 @@ async function importFiles(files) {
       await add(blob, im, w, h, null, toGray(im, w, h), 'galerie'); URL.revokeObjectURL(url);
     } catch (e) { bad++; }
   }
-  review(); if (bad) alert(plural(bad, 'fotku', 'fotky', 'fotek') + ' se nepodařilo přidat.');
+  review(); if (bad) alert(T('{0} se nepodařilo přidat.', plural(bad, 'fotku', 'fotky', 'fotek')));
 }
 
 /* ---------- ZIP bez komprese (JPEG už komprimovaný je) ---------- */
@@ -386,7 +428,7 @@ async function zip(files) {
 }
 const PART = 150e6; // větší soubory sdílení v iOS často nezvládne
 async function prepare() {
-  $('prep').disabled = true; $('prep').textContent = 'Připravuji…';
+  $('prep').disabled = true; $('prep').textContent = T('Připravuji…');
   try {
     if (scan.dirty || !scan.rev) { scan.rev = (scan.rev || 0) + 1; scan.dirty = false; await db('scans', 'readwrite', s => s.put(scan)); }
     const all = await db('photos', 'readonly', s => s.getAll(range(scan.id))), groups = [[]]; let sum = 0;
@@ -395,20 +437,20 @@ async function prepare() {
     const safe = scan.name.replace(/[\\/:*?"<>|_.]+/g, '-').trim() || 'sken', box = $('parts'); box.replaceChildren();
     for (let i = 0; i < groups.length; i++) {
       const f = new File([await zip(groups[i])], `${safe}__${scan.id}-r${scan.rev}__${i + 1}z${groups.length}.zip`, { type: 'application/zip' });
-      const b = document.createElement('button'), label = `Uložit ${groups.length > 1 ? `část ${i + 1} z ${groups.length}` : 'na OneDrive'} (${Math.max(1, Math.round(f.size / 1e6))} MB)`;
+      const b = document.createElement('button'), mb = Math.max(1, Math.round(f.size / 1e6)), label = groups.length > 1 ? T('Uložit část {0} z {1} ({2} MB)', i + 1, groups.length, mb) : T('Uložit na OneDrive ({0} MB)', mb);
       b.className = 'main'; b.style.cssText = 'width:100%;margin-top:10px'; b.textContent = label; b.onclick = () => send(f, b, label); box.append(b);
     }
     $('prep').hidden = true;
-  } catch (e) { alert('Soubor se nepodařilo připravit. Zavři ostatní aplikace a zkus to znovu.'); }
-  $('prep').disabled = false; $('prep').textContent = 'Připravit soubor';
+  } catch (e) { alert(T('Soubor se nepodařilo připravit. Zavři ostatní aplikace a zkus to znovu.')); }
+  $('prep').disabled = false; $('prep').textContent = T('Připravit soubor');
 }
 async function send(f, b, label) {
   if (navigator.canShare && navigator.canShare({ files: [f] })) {
-    try { await navigator.share({ files: [f] }); b.textContent = 'Odesláno – ' + label.toLowerCase(); return; }
+    try { await navigator.share({ files: [f] }); b.textContent = T('Odesláno – {0}', label); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  b.textContent = 'Staženo – přesuň soubor na OneDrive';
+  b.textContent = T('Staženo – přesuň soubor na OneDrive');
 }
 
 /* ---------- úvod ---------- */
@@ -418,9 +460,9 @@ async function home() {
   $('scansBox').hidden = !all.length;
   $('scans').replaceChildren(...all.map(s => {
     const r = document.createElement('div'), d = document.createElement('div'), o = document.createElement('button'), x = document.createElement('button'); r.className = 'scan';
-    d.append(Object.assign(document.createElement('b'), { textContent: s.name }), Object.assign(document.createElement('span'), { className: 'muted', textContent: plural(s.count || 0, 'fotka', 'fotky', 'fotek') + ', ' + new Date(s.t).toLocaleDateString('cs') }));
-    o.textContent = 'Otevřít'; o.onclick = () => load(s).then(review);
-    x.textContent = 'Smazat'; x.onclick = async () => { if (!confirm(`Smazat sken „${s.name}“ i s fotkami z tohoto zařízení?`)) return; await db('photos', 'readwrite', t => t.delete(range(s.id))); await db('scans', 'readwrite', t => t.delete(s.id)); home(); };
+    d.append(Object.assign(document.createElement('b'), { textContent: s.name }), Object.assign(document.createElement('span'), { className: 'muted', textContent: plural(s.count || 0, 'fotka', 'fotky', 'fotek') + ', ' + new Date(s.t).toLocaleDateString(lang === 'en' ? 'en-GB' : 'cs') }));
+    o.textContent = T('Otevřít'); o.onclick = () => load(s).then(review);
+    x.textContent = T('Smazat'); x.onclick = async () => { if (!confirm(T('Smazat sken „{0}“ i s fotkami z tohoto zařízení?', s.name))) return; await db('photos', 'readwrite', t => t.delete(range(s.id))); await db('scans', 'readwrite', t => t.delete(s.id)); home(); };
     r.append(d, o, x); return r;
   }));
 }
@@ -430,25 +472,28 @@ async function load(s) {
 }
 function setMode(m) {
   mode = m; $('mObj').setAttribute('aria-pressed', m === 'obj'); $('mFree').setAttribute('aria-pressed', m !== 'obj');
-  $('modeHelp').textContent = m === 'obj' ? 'Věc, kterou obejdeš dokola: soška, bota, židle. Mapa ti ukáže chybějící pohledy.' : 'Zeď, místnost nebo velký objekt. Hlídá se jen návaznost a kvalita fotek.';
+  $('modeHelp').textContent = T(m === 'obj' ? 'Věc, kterou obejdeš dokola: soška, bota, židle. Mapa ti ukáže chybějící pohledy.' : 'Zeď, místnost nebo velký objekt. Hlídá se jen návaznost a kvalita fotek.');
 }
 $('mObj').onclick = () => setMode('obj'); $('mFree').onclick = () => setMode('free');
 $('start').onclick = async () => {
-  const s = { id: Date.now().toString(36), name: $('name').value.trim() || 'Sken ' + new Date().toLocaleDateString('cs').replace(/\s/g, ''), mode, t: Date.now(), count: 0 };
+  const s = { id: Date.now().toString(36), name: $('name').value.trim() || T('Sken {0}', new Date().toLocaleDateString('cs').replace(/\s/g, '')), mode, t: Date.now(), count: 0 };
   scan = s; meta = []; sharpRef = []; $('err').hidden = true;
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
-  try { await openCam(); } catch (e) { closeCam(); await db('scans', 'readwrite', t => t.put(s)); review(); alert(e.message); }
+  try { await openCam(); } catch (e) { closeCam(); await db('scans', 'readwrite', t => t.put(s)); review(); alert(T(e.message)); }
 };
 $('shot').onclick = shoot; $('auto').onclick = () => { auto = !auto; setAuto(); };
 $('done').onclick = () => { closeCam(); meta.length ? review() : home(); };
-$('more').onclick = () => openCam().catch(e => { closeCam(); alert(e.message); });
+$('more').onclick = () => openCam().catch(e => { closeCam(); alert(T(e.message)); });
 $('imp').onclick = () => $('file').click();
 $('file').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importFiles(f); };
 $('selWeak').onclick = () => { meta.forEach(p => p.weak && picked.add(p)); showPicked(); }; $('selAll').onclick = () => { meta.forEach(p => picked.add(p)); showPicked(); };
 $('selNone').onclick = () => { picked.clear(); showPicked(); }; $('selDel').onclick = deletePicked;
 $('prep').onclick = prepare; $('back').onclick = home;
 document.addEventListener('visibilitychange', () => { if (document.hidden && stream) { closeCam(); meta.length ? review() : home(); } });
-setMode('obj'); home();
+function setLang(l) { lang = l; try { localStorage.setItem('jazyk', l); } catch (e) { } applyLang(); home(); }
+function applyLang() { translatePage(); document.title = T('3D sken – focení'); $('ver').textContent = T('Verze {0}', VERSION); setMode(mode); setAuto(); }
+for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => setLang(b.dataset.lang);
+applyLang(); home();
 </script>
 </body>
 </html>

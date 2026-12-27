@@ -33,6 +33,12 @@ Fotky JPEG, složku nebo ZIP můžeš do okna i přetáhnout. Dokud výpočet b�
 
 Bez aplikace jde výpočet pustit i přes `pc/Spustit.cmd`. Obojí najednou ne.
 
+## Jazyk
+
+Čeština nebo angličtina. Na stránce pro focení tlačítka **CZ / EN** nahoře, v aplikaci **Nastavení → Jazyk / Language**. *English is available: tap **EN** on the capture page, or choose **English** in the app settings (Nastavení).*
+
+Změny v jednotlivých verzích jsou v [CHANGELOG.md](CHANGELOG.md).
+
 ## Kvalita
 
 Vybírá se u každého skenu, výchozí volba je v Nastavení. V závorce je název pro `Spustit.cmd -Kvalita`.
