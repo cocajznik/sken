@@ -95,6 +95,8 @@
 
         <ScrollViewer x:Name="PanelNastaveni" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Background="#14181B"><StackPanel MaxWidth="600" HorizontalAlignment="Left" Margin="36,28,36,28" Width="560">
           <TextBlock Style="{StaticResource Nadpis}" Text="Nastavení"/>
+          <TextBlock Text="Jazyk / Language" FontWeight="SemiBold" Margin="0,24,0,8"/>
+          <StackPanel x:Name="VolbyJazyk" Orientation="Horizontal"><RadioButton Tag="cs" Content="Čeština" GroupName="Jazyk" Margin="0,0,8,0"/><RadioButton Tag="en" Content="English" GroupName="Jazyk" Margin="0"/></StackPanel>
           <TextBlock Text="Nové skeny z mobilu" FontWeight="SemiBold" Margin="0,24,0,8"/>
           <CheckBox x:Name="Auto" Content="Po přijetí rovnou spočítat"/>
           <TextBlock Text="Výchozí způsob výpočtu" FontWeight="SemiBold" Margin="0,24,0,8"/><StackPanel x:Name="VolbyVychozi"/>
@@ -102,6 +104,7 @@
           <TextBlock Text="Složka pro skeny z mobilu" FontWeight="SemiBold" Margin="0,24,0,8"/><DockPanel><Button x:Name="OtevritNahrat2" DockPanel.Dock="Right" Content="Otevřít" Margin="8,0,0,0"/><TextBox x:Name="CestaNahrat" IsReadOnly="True"/></DockPanel>
           <TextBlock Text="Místo na disku" FontWeight="SemiBold" Margin="0,24,0,4"/><TextBlock x:Name="Misto" Style="{StaticResource Popis}" Margin="0,0,0,10"/><Button x:Name="Uklidit" Content="Smazat mezivýsledky" HorizontalAlignment="Left"/>
           <Button x:Name="ZavritNastaveni" Style="{StaticResource Hlavni}" Content="Hotovo" HorizontalAlignment="Left" Margin="0,30,0,0"/>
+          <TextBlock x:Name="Verze" Style="{StaticResource Popis}" FontSize="12.5" Margin="0,18,0,0"/>
         </StackPanel></ScrollViewer>
         <Border x:Name="Pustit" Visibility="Collapsed" Background="#E614181B" BorderBrush="#4CC38A" BorderThickness="2" CornerRadius="12" Margin="16" IsHitTestVisible="False"><TextBlock Text="Pusť sem fotky, složku nebo ZIP z mobilu" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
       </Grid>

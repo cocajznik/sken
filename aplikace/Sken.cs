@@ -23,11 +23,11 @@ class Sken : INotifyPropertyChanged {
   public ImageSource Nahled { get { return nahled; } set { nahled = value; Zmena("Nahled"); } }
   public string Radek { get {
       switch (Stav) {
-        case Stav.Bezi: return "Počítá se " + Postup;
-        case Stav.VeFronte: return "Ve frontě";
-        case Stav.Chyba: return "Výpočet se nepovedl";
-        case Stav.Ceka: return Pipeline.Fotek(Fotek) + ", čeká na výpočet";
-        default: return Datum.ToString("d. M. H:mm") + ", " + Pipeline.Jmeno(Kvalita).ToLower();
+        case Stav.Bezi: return J.T("Počítá se") + " " + Postup;
+        case Stav.VeFronte: return J.T("Ve frontě");
+        case Stav.Chyba: return J.T("Výpočet se nepovedl");
+        case Stav.Ceka: return Pipeline.Fotek(Fotek) + ", " + J.T("čeká na výpočet");
+        default: return Datum.ToString(J.En ? "d MMM H:mm" : "d. M. H:mm", J.C) + ", " + Pipeline.Jmeno(Kvalita).ToLower();
       } } }
   static readonly Brush tlum = B(0xA3AEAB), ok = B(0x4CC38A), zle = B(0xEF6A5B), var = B(0xF2B84B);
   static Brush B(int c) { var b = new SolidColorBrush(Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c)); b.Freeze(); return b; }
@@ -46,12 +46,12 @@ static class Pipeline {
   public static string Prace { get { return Path.Combine(Koren, "prace"); } }
   static string Zpracovano { get { return Path.Combine(Koren, "zpracovano.txt"); } }
   public static readonly string[] Kvality = { "tvar", "rychla", "vysoka", "maximalni" };
-  public static string Jmeno(string k) { return k == "tvar" ? "Přesný tvar" : k == "rychla" ? "Rychlý náhled" : k == "maximalni" ? "Maximální detaily" : "Jemné detaily"; }
+  public static string Jmeno(string k) { return J.T(k == "tvar" ? "Přesný tvar" : k == "rychla" ? "Rychlý náhled" : k == "maximalni" ? "Maximální detaily" : "Jemné detaily"); }
   public static string PopisKvality(string k) {
-    return k == "tvar" ? "Jen předmět bez stolu, bez propadů na lesklých místech. Asi 2 minuty."
+    return J.T(k == "tvar" ? "Jen předmět bez stolu, bez propadů na lesklých místech. Asi 2 minuty."
       : k == "rychla" ? "Předmět i okolí, hrubší povrch. Několik minut."
       : k == "vysoka" ? "Předmět i okolí s jemným povrchem. Na lesklých místech dělá propady. Kolem 30 minut."
-      : "Jako jemné detaily, ale z větších fotek. Trvá nejdéle, klidně přes hodinu.";
+      : "Jako jemné detaily, ale z větších fotek. Trvá nejdéle, klidně přes hodinu.");
   }
   public static JavaScriptSerializer Js() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; }
 
@@ -78,7 +78,9 @@ static class Pipeline {
     } catch (Exception) { return null; }
   }
 
-  public static string Fotek(int n) { return n + (n == 1 ? " fotka" : n > 1 && n < 5 ? " fotky" : " fotek"); }
+  public static string Fotek(int n) { if (J.En) return n + (n == 1 ? " photo" : " photos"); return n + (n == 1 ? " fotka" : n > 1 && n < 5 ? " fotky" : " fotek"); }
+  // Skript hlásí důvod zkratkou bez diakritiky.
+  public static string Duvod(string s) { return s.StartsWith("kolem predmetu") ? "kolem předmětu není dost rovné podložky" : s.StartsWith("predmet nejde") ? "předmět nejde na dost fotkách odlišit od podložky" : s.StartsWith("predmet nenalezen") ? "předmět nebyl nalezen" : s.StartsWith("shoda obrysu") ? "obrysy nesouhlasí s modelem" : s; }
   public static bool JeFoto(string f) { return Regex.IsMatch(f, @"\.jpe?g$", RegexOptions.IgnoreCase); }
   public static Sken CtiPrijaty(string dir) {
     int n = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Count(JeFoto); if (n == 0) return null; var p = CtiJson(Path.Combine(dir, "aplikace.json"));
@@ -194,7 +196,7 @@ static class Pipeline {
   }
   public static void Zabij(Process p) { try { using (var t = Process.Start(new ProcessStartInfo("taskkill.exe", "/T /F /PID " + p.Id) { UseShellExecute = false, CreateNoWindow = true })) t.WaitForExit(8000); } catch (Exception) { } }
   public static long Velikost(string d) { try { return new DirectoryInfo(d).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); } catch (Exception) { return 0; } }
-  public static string Vel(long b) { return b >= 1L << 30 ? (b / 1073741824.0).ToString("0.0") + " GB" : (b == 0 ? 0 : Math.Max(1, b >> 20)) + " MB"; }
+  public static string Vel(long b) { return b >= 1L << 30 ? (b / 1073741824.0).ToString("0.0", J.C) + " GB" : (b == 0 ? 0 : Math.Max(1, b >> 20)) + " MB"; }
 }
 
 // Když se aplikace zavře nebo spadne, Windows ukončí i rozběhnutý výpočet.

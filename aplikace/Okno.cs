@@ -24,7 +24,7 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("3D sken")]
 [assembly: AssemblyProduct("3D sken")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 class Okno {
   const string Web = "https://cocajznik.github.io/sken/";
@@ -56,7 +56,8 @@ class Okno {
     using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Okno.xaml")) w = (Window)XamlReader.Load(s);
     using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ikona.png")) w.Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
     w.SourceInitialized += (o, e) => { int t = 1; DwmSetWindowAttribute(new WindowInteropHelper(w).Handle, 20, ref t, 4); };
-    CtiNastaveni();
+    CtiNastaveni(); Zapamatuj(w); PrelozOkno(); N<TextBlock>("Verze").Text = J.T("Verze " + Verze);
+    foreach (RadioButton r in N<StackPanel>("VolbyJazyk").Children) { r.IsChecked = (string)r.Tag == (J.En ? "en" : "cs"); r.Checked += (o, e) => ZmenJazyk((string)((RadioButton)o).Tag == "en"); }
     var sez = N<ListBox>("Seznam"); sez.ItemsSource = skeny; sez.SelectionChanged += (o, e) => { if (vyber) return; volbaVypoctu = false; Ukaz(sez.SelectedItem as Sken); };
     N<TextBox>("Adresa").Text = N<TextBox>("Adresa2").Text = Web; N<TextBox>("CestaNahrat").Text = Pipeline.Schranka;
     K("Pridat", Pridat); K("KopirovatAdresu", () => Kopiruj("KopirovatAdresu")); K("KopirovatAdresu2", () => Kopiruj("KopirovatAdresu2")); K("OtevritNahrat", OtevriNahrat); K("OtevritNahrat2", OtevriNahrat);
@@ -65,7 +66,7 @@ class Okno {
     K("UlozitStl", UlozitStl); K("UlozitGlb", UlozitGlb); K("Prohlizec", OtevriProhlizec); K("Znovu", () => { volbaVypoctu = true; Ukaz(vybrany); }); K("Zpet", () => { volbaVypoctu = false; Ukaz(vybrany); });
     K("Spocitat", () => Zarad(vybrany, Zvolena("Volby"))); K("Zaznam", () => { if (vybrany.Log != null && File.Exists(vybrany.Log)) Process.Start("notepad.exe", "\"" + vybrany.Log + "\""); });
     K("Povrch", () => { jenTvar = !jenTvar; Materialy(); });
-    Volby("Volby"); Volby("VolbyVychozi"); foreach (RadioButton r in N<StackPanel>("VolbyVychozi").Children) { r.IsChecked = (string)r.Tag == vychozi; r.Checked += (o, e) => { vychozi = (string)((RadioButton)o).Tag; UlozNastaveni(); }; }
+    VsechnyVolby();
     var ca = N<CheckBox>("Auto"); ca.IsChecked = auto; RoutedEventHandler zmenaAuto = (o, e) => { auto = ca.IsChecked == true; UlozNastaveni(); }; ca.Checked += zmenaAuto; ca.Unchecked += zmenaAuto;
     w.DragOver += (o, e) => { bool ok = e.Data.GetDataPresent(DataFormats.FileDrop); e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; if (ok) N<Border>("Pustit").Visibility = Visibility.Visible; };
     w.DragLeave += (o, e) => { N<Border>("Pustit").Visibility = Visibility.Collapsed; };
@@ -79,7 +80,21 @@ class Okno {
   void V(string n, bool v) { ((UIElement)w.FindName(n)).Visibility = v ? Visibility.Visible : Visibility.Collapsed; }
   void UI(Action a) { if (!konci) w.Dispatcher.BeginInvoke(a); }
 
+  // ---- jazyk ----
+  static string Verze { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
+  readonly Dictionary<DependencyObject, string> puvodni = new Dictionary<DependencyObject, string>();
+  void Zapamatuj(DependencyObject o) {
+    var t = o as TextBlock; var c = o as ContentControl; string s = t != null ? t.Text : c != null && !(c is Window) ? c.Content as string : null; if (!string.IsNullOrEmpty(s)) puvodni[o] = s;
+    foreach (var d in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>()) Zapamatuj(d);
+  }
+  void PrelozOkno() { foreach (var p in puvodni) { var t = p.Key as TextBlock; if (t != null) t.Text = J.T(p.Value); else ((ContentControl)p.Key).Content = J.T(p.Value); } }
+  void ZmenJazyk(bool en) {
+    J.En = en; UlozNastaveni(); PrelozOkno(); VsechnyVolby(); Materialy(); Upozorneni(); if (model != null) VypisRozmery(vybrany, rozmery); foreach (var s in skeny) s.Obnov();
+    N<TextBlock>("Prijem").Text = ""; N<TextBlock>("Verze").Text = J.T("Verze " + Verze); Nastaveni(true);
+  }
+  void VsechnyVolby() { Volby("Volby"); Volby("VolbyVychozi"); foreach (RadioButton r in N<StackPanel>("VolbyVychozi").Children) { r.IsChecked = (string)r.Tag == vychozi; r.Checked += (o, e) => { vychozi = (string)((RadioButton)o).Tag; UlozNastaveni(); }; } }
   void Volby(string panel) {
+    N<StackPanel>(panel).Children.Clear();
     foreach (string k in Pipeline.Kvality) {
       var s = new StackPanel(); s.Children.Add(new TextBlock { Text = Pipeline.Jmeno(k), FontWeight = FontWeights.SemiBold }); s.Children.Add(new TextBlock { Text = Pipeline.PopisKvality(k), Foreground = Br("Tlum"), Margin = new Thickness(0, 2, 0, 0) });
       var r = new RadioButton { Content = s, Tag = k, GroupName = panel }; System.Windows.Automation.AutomationProperties.SetName(r, Pipeline.Jmeno(k)); N<StackPanel>(panel).Children.Add(r);
@@ -88,8 +103,8 @@ class Okno {
   string Zvolena(string panel) { foreach (RadioButton r in N<StackPanel>(panel).Children) if (r.IsChecked == true) return (string)r.Tag; return vychozi; }
 
   string SouborNastaveni { get { return Path.Combine(Pipeline.Koren, "aplikace.json"); } }
-  void CtiNastaveni() { var d = Pipeline.CtiJson(SouborNastaveni); object v; if (d == null) return; if (d.TryGetValue("auto", out v) && v is bool) auto = (bool)v; if (d.TryGetValue("kvalita", out v) && Pipeline.Kvality.Contains(v as string)) vychozi = (string)v; }
-  void UlozNastaveni() { Directory.CreateDirectory(Pipeline.Koren); File.WriteAllText(SouborNastaveni, Pipeline.Js().Serialize(new Dictionary<string, object> { { "auto", auto }, { "kvalita", vychozi } }), new UTF8Encoding(false)); }
+  void CtiNastaveni() { var d = Pipeline.CtiJson(SouborNastaveni); object v; if (d == null) return; if (d.TryGetValue("auto", out v) && v is bool) auto = (bool)v; if (d.TryGetValue("kvalita", out v) && Pipeline.Kvality.Contains(v as string)) vychozi = (string)v; if (d.TryGetValue("jazyk", out v)) J.En = (v as string) == "en"; }
+  void UlozNastaveni() { Directory.CreateDirectory(Pipeline.Koren); File.WriteAllText(SouborNastaveni, Pipeline.Js().Serialize(new Dictionary<string, object> { { "auto", auto }, { "kvalita", vychozi }, { "jazyk", J.En ? "en" : "cs" } }), new UTF8Encoding(false)); }
 
   // ---- přehled ----
   void Nacti(string vyberId) {
@@ -120,15 +135,15 @@ class Okno {
     bool jiny = s != vybrany || (s != null && s.Hotovo != null && model == null); vybrany = s; V("PanelNastaveni", false); V("Prazdno", s == null); V("Detail", s != null); if (s == null) return;
     bool vyp = s.Stav == Stav.Bezi || s.Stav == Stav.VeFronte, hot = s.Stav == Stav.Hotovo && !volbaVypoctu;
     V("Bezi", vyp); V("Hotovy", hot); V("Ceka", !vyp && !hot); N<TextBlock>("Nazev").Text = s.Nazev;
-    N<TextBlock>("Info").Text = s.Hotovo == null ? Pipeline.Fotek(s.Fotek) : Pipeline.Jmeno(s.Kvalita) + ", použito " + s.Pouzito + " z " + s.Fotek + " fotek" + (s.Troj > 0 ? ", " + s.Troj.ToString("N0") + " trojúhelníků" : "") + ", výpočet " + Doba(s.Minut * 60);
-    N<Button>("Prejmenovat").IsEnabled = N<Button>("Smazat").IsEnabled = !vyp; N<Button>("Znovu").IsEnabled = s.Zdroj != null; N<Button>("Znovu").ToolTip = s.Zdroj == null ? "Původní fotky už nejsou v počítači" : null;
+    N<TextBlock>("Info").Text = s.Hotovo == null ? Pipeline.Fotek(s.Fotek) : Pipeline.Jmeno(s.Kvalita) + ", " + J.T("použito " + s.Pouzito + " z " + s.Fotek + " fotek") + (s.Troj > 0 ? ", " + J.T(J.Cislo(s.Troj) + " trojúhelníků") : "") + ", " + J.T("výpočet " + Doba(s.Minut * 60));
+    N<Button>("Prejmenovat").IsEnabled = N<Button>("Smazat").IsEnabled = !vyp; N<Button>("Znovu").IsEnabled = s.Zdroj != null; N<Button>("Znovu").ToolTip = s.Zdroj == null ? J.T("Původní fotky už nejsou v počítači") : null;
     if (vyp) { Postup(); return; }
     if (hot) { if (jiny) NactiModel(s); return; }
-    N<TextBlock>("CekaText").Text = s.Stav == Stav.Chyba ? "Výpočet se nepovedl" : s.Stav == Stav.Hotovo ? "Spočítat znovu" : "Fotky jsou připravené"; N<TextBlock>("CekaText").Foreground = Br(s.Stav == Stav.Chyba ? "Zle" : "Text");
-    N<TextBlock>("CekaPopis").Text = s.Stav == Stav.Chyba ? s.Chyba : s.Stav == Stav.Hotovo ? "Vznikne nový model, tenhle zůstane." : "Vyber, jaký model z nich chceš.";
+    N<TextBlock>("CekaText").Text = J.T(s.Stav == Stav.Chyba ? "Výpočet se nepovedl" : s.Stav == Stav.Hotovo ? "Spočítat znovu" : "Fotky jsou připravené"); N<TextBlock>("CekaText").Foreground = Br(s.Stav == Stav.Chyba ? "Zle" : "Text");
+    N<TextBlock>("CekaPopis").Text = J.T(s.Stav == Stav.Chyba ? s.Chyba : s.Stav == Stav.Hotovo ? "Vznikne nový model, tenhle zůstane." : "Vyber, jaký model z nich chceš.");
     foreach (RadioButton r in N<StackPanel>("Volby").Children) r.IsChecked = (string)r.Tag == vychozi; V("Zaznam", s.Stav == Stav.Chyba && s.Log != null); V("Zpet", s.Stav == Stav.Hotovo);
   }
-  static string Doba(double s) { return s < 90 ? Math.Max(1, Math.Round(s)) + " s" : s < 5400 ? Math.Round(s / 60) + " min" : (s / 3600).ToString("0.0") + " h"; }
+  static string Doba(double s) { return s < 90 ? Math.Max(1, Math.Round(s)) + " s" : s < 5400 ? Math.Round(s / 60) + " min" : (s / 3600).ToString("0.0", J.C) + " h"; }
 
   // ---- fronta a výpočet ----
   void Zarad(Sken s, string kvalita) {
@@ -148,7 +163,7 @@ class Okno {
     if (p[0] == "zacatek") { bezi.Fotek = int.Parse(p[1]); bezi.Log = p[3]; if (p[2] != kvalitaBehu) Prepni(p[2]); else { var n = Pipeline.Faze(kvalitaBehu, bezi.Fotek); for (int i = 0; i < n.Count; i++) faze[i].Vaha = n[i].Vaha; } }
     else if (p[0] == "krok") { int i = faze.FindIndex(f => f.Klice.Any(k => p[1].StartsWith(k))); if (i >= 0 && faze[i].Stav != 1) { for (int j = 0; j < i; j++) if (faze[j].Stav != 2) { faze[j].Stav = 2; if (faze[j].Trvalo == 0) faze[j].Trvalo = (DateTime.Now - fazeOd).TotalSeconds; } faze[i].Stav = 1; fazeOd = DateTime.Now; } }
     else if (p[0] == "fotky") { bezi.Pouzito = int.Parse(p[1]); int c = int.Parse(p[2]); if (bezi.Pouzito < c * .7) poznamka = "Jen " + p[1] + " z " + p[2] + " fotek na sebe navazuje. Model může být neúplný."; }
-    else if (p[0] == "zmena") { Prepni(p[1]); poznamka = "Přesný tvar tu nejde použít: " + (p.Length > 2 ? p[2] : "") + ". Počítám jemné detaily, potrvá to déle."; }
+    else if (p[0] == "zmena") { Prepni(p[1]); poznamka = "Přesný tvar tu nejde použít: " + Pipeline.Duvod(p.Length > 2 ? p[2] : "") + ". Počítám jemné detaily, potrvá to déle."; }
     else if (p[0] == "vysledek") vysledek = p[1]; else if (p[0] == "chyba") chyba = string.Join("|", p.Skip(1));
     Postup();
   }
@@ -174,17 +189,17 @@ class Okno {
       double celkem = faze.Sum(f => f.Vaha), hot = 0, zbyva = 0, ted = (DateTime.Now - fazeOd).TotalSeconds; bool pres = false;
       foreach (var f in faze) if (f.Stav == 2) hot += f.Vaha; else if (f.Stav == 1) { hot += f.Vaha * Math.Min(.95, ted / f.Vaha); zbyva += Math.Max(0, f.Vaha - ted); pres = ted > f.Vaha * 1.3; } else zbyva += f.Vaha;
       podil = hot / celkem; bezi.Postup = Math.Floor(podil * 100) + " %"; bezi.Obnov(); w.TaskbarItemInfo.ProgressState = TaskbarItemProgressState.Normal; w.TaskbarItemInfo.ProgressValue = podil;
-      if (vybrany == bezi) { N<ProgressBar>("Pruh").Value = podil; N<TextBlock>("Zbyva").Text = (zbyva < 45 ? "Zbývá necelá minuta" : "Zbývá asi " + Math.Ceiling(zbyva / 60) + " min") + ", běží " + Doba((DateTime.Now - startOd).TotalSeconds) + (pres ? ". Tenhle krok trvá déle než obvykle." : ""); }
+      if (vybrany == bezi) { N<ProgressBar>("Pruh").Value = podil; N<TextBlock>("Zbyva").Text = J.T(zbyva < 45 ? "Zbývá necelá minuta" : "Zbývá asi " + Math.Ceiling(zbyva / 60) + " min") + ", " + J.T("běží " + Doba((DateTime.Now - startOd).TotalSeconds)) + (pres ? ". " + J.T("Tenhle krok trvá déle než obvykle.") : ""); }
     }
     if (vybrany == null || (vybrany.Stav != Stav.Bezi && vybrany.Stav != Stav.VeFronte)) return;
-    bool b = vybrany == bezi; V("Pruh", b); V("Zbyva", true); N<TextBlock>("BeziText").Text = b ? "Počítá se model (" + Pipeline.Jmeno(kvalitaBehu).ToLower() + ")" : "Čeká ve frontě"; N<Button>("Zrusit").Content = b ? "Zrušit výpočet" : "Odebrat z fronty";
-    var k = N<StackPanel>("Kroky"); k.Children.Clear(); if (!b) { N<TextBlock>("Zbyva").Text = stareOkno ? "Začne, až zavřeš staré příkazové okno." : instaluje || !Pipeline.Nastroje() ? "Začne, až se stáhnou programy pro výpočet." : "Začne, až doběhne předchozí výpočet."; return; }
+    bool b = vybrany == bezi; V("Pruh", b); V("Zbyva", true); N<TextBlock>("BeziText").Text = J.T(b ? "Počítá se model (" + Pipeline.Jmeno(kvalitaBehu).ToLower() + ")" : "Čeká ve frontě"); N<Button>("Zrusit").Content = J.T(b ? "Zrušit výpočet" : "Odebrat z fronty");
+    var k = N<StackPanel>("Kroky"); k.Children.Clear(); if (!b) { N<TextBlock>("Zbyva").Text = J.T(stareOkno ? "Začne, až zavřeš staré příkazové okno." : instaluje || !Pipeline.Nastroje() ? "Začne, až se stáhnou programy pro výpočet." : "Začne, až doběhne předchozí výpočet."); return; }
     foreach (var f in faze) {
       var g = new DockPanel { Margin = new Thickness(0, 0, 0, 10) }; g.Children.Add(new TextBlock { Text = f.Stav == 2 ? "✓" : f.Stav == 1 ? "●" : "○", Width = 24, Foreground = Br(f.Stav == 0 ? "Tlum" : "Ok") });
       if (f.Stav > 0) { var t = new TextBlock { Text = Doba(f.Stav == 2 ? f.Trvalo : (DateTime.Now - fazeOd).TotalSeconds), Foreground = Br("Tlum") }; DockPanel.SetDock(t, Dock.Right); g.Children.Add(t); }
-      g.Children.Add(new TextBlock { Text = f.Nazev, Foreground = Br(f.Stav == 0 ? "Tlum" : "Text"), FontWeight = f.Stav == 1 ? FontWeights.SemiBold : FontWeights.Normal }); k.Children.Add(g);
+      g.Children.Add(new TextBlock { Text = J.T(f.Nazev), Foreground = Br(f.Stav == 0 ? "Tlum" : "Text"), FontWeight = f.Stav == 1 ? FontWeights.SemiBold : FontWeights.Normal }); k.Children.Add(g);
     }
-    if (poznamka != null) k.Children.Add(new TextBlock { Text = poznamka, Foreground = Br("Var"), Margin = new Thickness(0, 8, 0, 0) });
+    if (poznamka != null) k.Children.Add(new TextBlock { Text = J.T(poznamka), Foreground = Br("Var"), Margin = new Thickness(0, 8, 0, 0) });
   }
 
   // ---- příjem skenů ----
@@ -193,28 +208,28 @@ class Okno {
       try {
         bool st = Pipeline.StareOkno(); if (st != minule) { minule = st; UI(() => { stareOkno = st; Upozorneni(); if (!st) { Nacti2(); Dalsi(); } }); }
         string z = null; if (!st) { var n = Pipeline.Zkontroluj(out z); foreach (var s in n) { var q = s; UI(() => Novy(q, auto)); } }
-        UI(() => N<TextBlock>("Prijem").Text = st ? "Příjem je pozastavený" : z ?? "Čekám na skeny z mobilu");
-      } catch (Exception e) { string m = e.Message; UI(() => N<TextBlock>("Prijem").Text = "Složku Nahrat nejde číst: " + m); }
+        UI(() => N<TextBlock>("Prijem").Text = J.T(st ? "Příjem je pozastavený" : z ?? "Čekám na skeny z mobilu"));
+      } catch (Exception e) { string m = e.Message; UI(() => N<TextBlock>("Prijem").Text = J.T("Složku Nahrat nejde číst: " + m)); }
       Thread.Sleep(4000);
     }
   }
   // Staré okno mohlo mezitím něco spočítat: doplnit jen to, co v přehledu chybí.
   void Nacti2() { foreach (var s in Pipeline.CtiVse()) if (!skeny.Any(x => x.Id == s.Id && x.Hotovo == s.Hotovo)) { vyber = true; skeny.Insert(0, s); vyber = false; NactiNahled(s); } }
   void Novy(Sken s, bool pocitat) { vyber = true; skeny.Insert(0, s); vyber = false; NactiNahled(s); if (pocitat) { var v = vybrany; bool ukazat = v == null || bezi == null; Zarad(s, vychozi); if (!ukazat) Vyber(v); } else if (vybrany == null) Vyber(s); }
-  void Pridat() { var d = new Microsoft.Win32.OpenFileDialog { Title = "Vyber všechny fotky jednoho předmětu, nebo ZIP z mobilu", Multiselect = true, Filter = "Fotky JPEG a ZIP|*.jpg;*.jpeg;*.zip;*.heic" }; if (d.ShowDialog(w) == true) Prijmi(d.FileNames); }
+  void Pridat() { var d = new Microsoft.Win32.OpenFileDialog { Title = J.T("Vyber všechny fotky jednoho předmětu, nebo ZIP z mobilu"), Multiselect = true, Filter = J.T("Fotky JPEG a ZIP") + "|*.jpg;*.jpeg;*.zip;*.heic" }; if (d.ShowDialog(w) == true) Prijmi(d.FileNames); }
   async void Prijmi(string[] f) {
-    N<Button>("Pridat").IsEnabled = false; N<TextBlock>("Prijem").Text = "Kopíruji fotky…"; Sken s = null; string ch = null; try { s = await Task.Run(() => Pipeline.Pridej(f)); } catch (Exception e) { ch = e.Message; }
+    N<Button>("Pridat").IsEnabled = false; N<TextBlock>("Prijem").Text = J.T("Kopíruji fotky…"); Sken s = null; string ch = null; try { s = await Task.Run(() => Pipeline.Pridej(f)); } catch (Exception e) { ch = e.Message; }
     N<Button>("Pridat").IsEnabled = true; if (ch != null) { Zprava("Fotky se nepodařilo přidat", ch); return; } Novy(s, false); Vyber(s);
   }
 
   void Upozorneni() {
     var t = N<TextBlock>("UpozorneniText"); var b = N<Button>("UpozorneniTlacitko"); bool chybi = !Pipeline.Nastroje(); V("Upozorneni", stareOkno || instaluje || chybi); b.Click -= Instaluj; V("UpozorneniTlacitko", false);
-    if (stareOkno) t.Text = "Ještě běží staré příkazové okno 3D sken. Zavři ho, aby se skeny nepočítaly dvakrát."; else if (instaluje) t.Text = "Stahuji programy pro výpočet, chvíli to trvá…";
-    else if (chybi) { t.Text = "Chybí programy pro výpočet, COLMAP a OpenMVS (až 400 MB)."; b.Content = "Stáhnout"; V("UpozorneniTlacitko", true); b.Click += Instaluj; }
+    if (stareOkno) t.Text = J.T("Ještě běží staré příkazové okno 3D sken. Zavři ho, aby se skeny nepočítaly dvakrát."); else if (instaluje) t.Text = J.T("Stahuji programy pro výpočet, chvíli to trvá…");
+    else if (chybi) { t.Text = J.T("Chybí programy pro výpočet, COLMAP a OpenMVS (až 400 MB)."); b.Content = J.T("Stáhnout"); V("UpozorneniTlacitko", true); b.Click += Instaluj; }
   }
   void Instaluj(object o, RoutedEventArgs e) {
     instaluje = true; Upozorneni(); var vse = new StringBuilder();
-    Pipeline.Spust("instalace.ps1", "-Koren \"" + Pipeline.Koren + "\"", r => vse.AppendLine(r), (k, ch) => UI(() => { instaluje = false; Upozorneni(); if (k != 0) Zprava("Stažení se nepovedlo", "Zkontroluj připojení k internetu a zkus to znovu.\n\n" + ch.Trim()); Dalsi(); }));
+    Pipeline.Spust("instalace.ps1", "-Koren \"" + Pipeline.Koren + "\"", r => vse.AppendLine(r), (k, ch) => UI(() => { instaluje = false; Upozorneni(); if (k != 0) Zprava("Stažení se nepovedlo", J.T("Zkontroluj připojení k internetu a zkus to znovu.") + "\n\n" + ch.Trim()); Dalsi(); }));
   }
 
   // ---- 3D náhled ----
@@ -227,7 +242,7 @@ class Okno {
   }
   void Kamera() { var d = new Vector3D(Math.Cos(el) * Math.Sin(az), Math.Sin(el), Math.Cos(el) * Math.Cos(az)); kam.Position = new Point3D() + posun + d * dal; kam.LookDirection = -d * dal; kam.UpDirection = new Vector3D(-Math.Sin(el) * Math.Sin(az), Math.Cos(el), -Math.Sin(el) * Math.Cos(az)); }
   async void NactiModel(Sken s) {
-    int g = ++generace; model = null; geo = null; var sc = N<Viewport3D>("Scena"); sc.Children.Clear(); N<Image>("Obrazek").Source = s.Nahled; N<TextBlock>("Hlaska").Text = s.Nahled == null ? "Načítám model…" : ""; N<TextBlock>("Rozmery").Text = ""; V("Povrch", false); N<Button>("UlozitStl").IsEnabled = false;
+    int g = ++generace; model = null; geo = null; var sc = N<Viewport3D>("Scena"); sc.Children.Clear(); N<Image>("Obrazek").Source = s.Nahled; N<TextBlock>("Hlaska").Text = s.Nahled == null ? J.T("Načítám model…") : ""; N<TextBlock>("Rozmery").Text = ""; V("Povrch", false); N<Button>("UlozitStl").IsEnabled = false;
     try {
       Model m = null; double[] r = null; MeshGeometry3D me = null; BitmapSource tex = null; bool maly = false;
       await Task.Run(() => {
@@ -244,29 +259,29 @@ class Okno {
       matTex = new DiffuseMaterial(new ImageBrush(tex) { ViewportUnits = BrushMappingMode.Absolute, TileMode = TileMode.Tile }); matTvar = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(0xC9, 0xD0, 0xCE)));
       geo = new GeometryModel3D(me, matTex); svetla = new Model3DGroup(); var vse = new Model3DGroup(); vse.Children.Add(svetla); vse.Children.Add(geo); sc.Children.Add(new ModelVisual3D { Content = vse });
       az = .6; el = .5; dal = 2.8; posun = new Vector3D(); Kamera(); Materialy(); N<Image>("Obrazek").Source = null; N<TextBlock>("Hlaska").Text = ""; V("Povrch", true);
-    } catch (Exception e) { if (g == generace) { N<Image>("Obrazek").Source = null; N<TextBlock>("Hlaska").Text = "Model nejde načíst. " + e.Message; } }
+    } catch (Exception e) { if (g == generace) { N<Image>("Obrazek").Source = null; N<TextBlock>("Hlaska").Text = J.T("Model nejde načíst. " + e.Message); } }
   }
   void Materialy() {
-    if (geo == null) return; geo.Material = geo.BackMaterial = jenTvar ? matTvar : matTex; svetla.Children.Clear(); N<Button>("Povrch").Content = jenTvar ? "S barvami" : "Jen tvar";
+    if (geo == null) return; geo.Material = geo.BackMaterial = jenTvar ? matTvar : matTex; svetla.Children.Clear(); N<Button>("Povrch").Content = J.T(jenTvar ? "S barvami" : "Jen tvar");
     if (!jenTvar) { svetla.Children.Add(new AmbientLight(Colors.White)); return; }
     svetla.Children.Add(new AmbientLight(Color.FromRgb(38, 40, 42))); svetla.Children.Add(new DirectionalLight(Color.FromRgb(190, 190, 186), new Vector3D(-.6, -1, -.5))); svetla.Children.Add(new DirectionalLight(Color.FromRgb(62, 68, 76), new Vector3D(.8, -.1, .6)));
   }
   double[] rozmery;
-  void VypisRozmery(Sken s, double[] r) { rozmery = r; N<TextBlock>("Rozmery").Text = (s.Mm > 0 ? "Velikost " + Rozm(s.Mm) : "Model zatím nemá skutečnou velikost, zadáš ji při ukládání.") + (s.Troj > 400000 ? " Model je velký, otáčet jím můžeš přes Díry a kvalita." : ""); }
-  string Rozm(double mm) { double k = mm / rozmery.Max(); return string.Join(" × ", rozmery.Select(x => (x * k).ToString("0.#"))) + " mm (délka × šířka × výška)"; }
+  void VypisRozmery(Sken s, double[] r) { rozmery = r; N<TextBlock>("Rozmery").Text = J.T(s.Mm > 0 ? "Velikost " + Rozm(s.Mm) : "Model zatím nemá skutečnou velikost, zadáš ji při ukládání.") + (s.Troj > 400000 ? " " + J.T("Model je velký, otáčet jím můžeš přes Díry a kvalita.") : ""); }
+  string Rozm(double mm) { double k = mm / rozmery.Max(); return string.Join(" × ", rozmery.Select(x => (x * k).ToString("0.#", J.C))) + " mm (délka × šířka × výška)"; }
 
   // ---- ukládání ----
   async void UlozitStl() {
-    var s = vybrany; var m = model; if (m == null) return; var p = new StackPanel(); p.Children.Add(new TextBlock { Text = "Nejdelší rozměr předmětu v milimetrech", Margin = new Thickness(0, 0, 0, 6) });
-    var mm = new TextBox { Text = s.Mm > 0 ? s.Mm.ToString("0.##") : "" }; System.Windows.Automation.AutomationProperties.SetName(mm, "Nejdelší rozměr v milimetrech"); p.Children.Add(mm); var ro = new TextBlock { Foreground = Br("Tlum"), Margin = new Thickness(0, 6, 0, 0) }; p.Children.Add(ro);
-    p.Children.Add(new TextBlock { Text = "Počet trojúhelníků", Margin = new Thickness(0, 18, 0, 6) }); int pocet = 0; Button ok = null;
-    foreach (int n in new[] { 0, 50000, 20000, 5000 }) { if (n >= m.Troj) continue; int q = n; var r = new RadioButton { Content = n == 0 ? "Všechny (" + m.Troj.ToString("N0") + ")" : n.ToString("N0"), IsChecked = n == 0 }; r.Checked += (o, e) => pocet = q; p.Children.Add(r); }
-    double hod = 0; Action zm = () => { bool dobre = double.TryParse(mm.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out hod) && hod > 0 && hod < 1e6; ro.Text = dobre ? "Model bude mít " + Rozm(hod) : "Změř předmět pravítkem. Podle ostatních rozměrů poznáš, jak přesný model je."; if (ok != null) ok.IsEnabled = dobre; }; mm.TextChanged += (o, e) => zm();
+    var s = vybrany; var m = model; if (m == null) return; var p = new StackPanel(); p.Children.Add(new TextBlock { Text = J.T("Nejdelší rozměr předmětu v milimetrech"), Margin = new Thickness(0, 0, 0, 6) });
+    var mm = new TextBox { Text = s.Mm > 0 ? s.Mm.ToString("0.##", J.C) : "" }; System.Windows.Automation.AutomationProperties.SetName(mm, J.T("Nejdelší rozměr předmětu v milimetrech")); p.Children.Add(mm); var ro = new TextBlock { Foreground = Br("Tlum"), Margin = new Thickness(0, 6, 0, 0) }; p.Children.Add(ro);
+    p.Children.Add(new TextBlock { Text = J.T("Počet trojúhelníků"), Margin = new Thickness(0, 18, 0, 6) }); int pocet = 0; Button ok = null;
+    foreach (int n in new[] { 0, 50000, 20000, 5000 }) { if (n >= m.Troj) continue; int q = n; var r = new RadioButton { Content = n == 0 ? J.T("Všechny (" + J.Cislo(m.Troj) + ")") : J.Cislo(n), IsChecked = n == 0 }; r.Checked += (o, e) => pocet = q; p.Children.Add(r); }
+    double hod = 0; Action zm = () => { bool dobre = double.TryParse(mm.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out hod) && hod > 0 && hod < 1e6; ro.Text = J.T(dobre ? "Model bude mít " + Rozm(hod) : "Změř předmět pravítkem. Podle ostatních rozměrů poznáš, jak přesný model je."); if (ok != null) ok.IsEnabled = dobre; }; mm.TextChanged += (o, e) => zm();
     if (!Dialog("Uložit STL", p, "Uložit…", false, b => { ok = b; zm(); }, mm)) return;
     s.Mm = hod; Pipeline.UlozPoznamky(s); if (vybrany == s) VypisRozmery(s, rozmery);
-    var d = new Microsoft.Win32.SaveFileDialog { Filter = "STL|*.stl", FileName = JmenoSouboru(s) + ".stl" }; if (d.ShowDialog(w) != true) return; double mer = hod / rozmery.Max(); string cil = d.FileName, ch = null; var tl = N<Button>("UlozitStl"); tl.IsEnabled = false; tl.Content = "Ukládám…"; int skut = 0;
+    var d = new Microsoft.Win32.SaveFileDialog { Filter = "STL|*.stl", FileName = JmenoSouboru(s) + ".stl" }; if (d.ShowDialog(w) != true) return; double mer = hod / rozmery.Max(); string cil = d.FileName, ch = null; var tl = N<Button>("UlozitStl"); tl.IsEnabled = false; tl.Content = J.T("Ukládám…"); int skut = 0;
     try { skut = await Task.Run(() => Model.UlozStl(m, cil, mer, pocet, Pipeline.Najdi("colmap", "colmap.exe"))); } catch (Exception e) { ch = e.Message; }
-    tl.Content = "Uložit STL"; tl.IsEnabled = model != null; if (ch != null) Zprava("STL se nepodařilo uložit", ch); else N<TextBlock>("Rozmery").Text = "Uloženo: " + Path.GetFileName(cil) + ", " + skut.ToString("N0") + " trojúhelníků, " + Rozm(hod);
+    tl.Content = J.T("Uložit STL"); tl.IsEnabled = model != null; if (ch != null) Zprava("STL se nepodařilo uložit", ch); else N<TextBlock>("Rozmery").Text = J.T("Uloženo: " + Path.GetFileName(cil) + ", " + J.Cislo(skut) + " trojúhelníků, " + Rozm(hod));
   }
   static string JmenoSouboru(Sken s) { return string.Join("-", s.Nazev.Split(Path.GetInvalidFileNameChars())); }
   void UlozitGlb() {
@@ -276,14 +291,18 @@ class Okno {
     string t = Pipeline.Js().Serialize(j); while (Encoding.UTF8.GetByteCount(t) % 4 != 0) t += " "; byte[] n = Encoding.UTF8.GetBytes(t); int zb = b.Length - 20 - l;
     using (var o = new BinaryWriter(File.Create(d.FileName))) { o.Write(0x46546C67u); o.Write(2u); o.Write((uint)(20 + n.Length + zb)); o.Write((uint)n.Length); o.Write(0x4E4F534Au); o.Write(n); o.Write(b, 20 + l, zb); }
   }
-  void OtevriProhlizec() { Process.Start(Path.Combine(vybrany.Hotovo, "prohlizec.html")); }
+  // Prohlížeč se obnoví z aplikace, aby i starší modely měly aktuální verzi a zvolený jazyk.
+  void OtevriProhlizec() {
+    string z = Path.Combine(Pipeline.Adresar, "prohlizec.html"); if (File.Exists(z)) File.WriteAllText(Path.Combine(vybrany.Hotovo, "prohlizec.html"), File.ReadAllText(z, Encoding.UTF8).Replace("<html lang=\"cs\">", "<html lang=\"" + (J.En ? "en" : "cs") + "\">"), new UTF8Encoding(false));
+    Process.Start(Path.Combine(vybrany.Hotovo, "prohlizec.html"));
+  }
 
   // ---- úpravy ----
-  void Prejmenovat() { var s = vybrany; var t = new TextBox { Text = s.Nazev }; t.SelectAll(); System.Windows.Automation.AutomationProperties.SetName(t, "Název"); if (!Dialog("Přejmenovat sken", t, "Přejmenovat", false, null, t) || t.Text.Trim() == "") return; s.Nazev = t.Text.Trim(); Pipeline.UlozPoznamky(s); Ukaz(s); }
+  void Prejmenovat() { var s = vybrany; var t = new TextBox { Text = s.Nazev }; t.SelectAll(); System.Windows.Automation.AutomationProperties.SetName(t, J.T("Název")); if (!Dialog("Přejmenovat sken", t, "Přejmenovat", false, null, t) || t.Text.Trim() == "") return; s.Nazev = t.Text.Trim(); Pipeline.UlozPoznamky(s); Ukaz(s); }
   void Smazat() {
     var s = vybrany; bool spolecne = skeny.Any(x => x != s && x.Zdroj == s.Zdroj); var p = new StackPanel(); CheckBox i = null;
-    p.Children.Add(new TextBlock { Text = s.Hotovo == null ? "Fotky se přesunou do koše. Soubory z mobilu na OneDrivu zůstanou." : "Model se přesune do koše." });
-    if (s.Hotovo != null && s.Zdroj != null && !spolecne) { i = new CheckBox { Content = "Smazat i fotky (" + Pipeline.Vel(Pipeline.Velikost(s.Zdroj)) + "), jinak půjde model spočítat znovu", Margin = new Thickness(0, 14, 0, 0) }; p.Children.Add(i); }
+    p.Children.Add(new TextBlock { Text = J.T(s.Hotovo == null ? "Fotky se přesunou do koše. Soubory z mobilu na OneDrivu zůstanou." : "Model se přesune do koše.") });
+    if (s.Hotovo != null && s.Zdroj != null && !spolecne) { i = new CheckBox { Content = J.T("Smazat i fotky (" + Pipeline.Vel(Pipeline.Velikost(s.Zdroj)) + "), jinak půjde model spočítat znovu"), Margin = new Thickness(0, 14, 0, 0) }; p.Children.Add(i); }
     if (!Dialog("Smazat " + s.Nazev + "?", p, "Smazat", true, null, null)) return; string zdroj = s.Zdroj;
     generace++; model = null; geo = null; N<Viewport3D>("Scena").Children.Clear(); if (s.Hotovo != null) DoKose(s.Hotovo); if (zdroj != null && !spolecne && (s.Hotovo == null || (i != null && i.IsChecked == true))) DoKose(zdroj);
     int k = skeny.IndexOf(s); vyber = true; skeny.Remove(s); vyber = false; if (s.Hotovo != null && zdroj != null && !spolecne && Directory.Exists(zdroj)) { var n = Pipeline.CtiPrijaty(zdroj); if (n != null) { n.Nazev = s.Nazev; vyber = true; skeny.Insert(k, n); vyber = false; NactiNahled(n); } }
@@ -292,10 +311,10 @@ class Okno {
   static void DoKose(string d) { Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(d, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin); }
   void Otevri(string d) { if (d != null && Directory.Exists(d)) Process.Start("explorer.exe", "\"" + d + "\""); }
   void OtevriNahrat() { Directory.CreateDirectory(Pipeline.Schranka); Otevri(Pipeline.Schranka); }
-  async void Kopiruj(string n) { try { Clipboard.SetText(Web); } catch (COMException) { return; } var b = N<Button>(n); object p = b.Content; b.Content = "Zkopírováno"; b.IsEnabled = false; await Task.Delay(1500); b.Content = p; b.IsEnabled = true; }
+  async void Kopiruj(string n) { try { Clipboard.SetText(Web); } catch (COMException) { return; } var b = N<Button>(n); object p = b.Content; b.Content = J.T("Zkopírováno"); b.IsEnabled = false; await Task.Delay(1500); b.Content = p; b.IsEnabled = true; }
   async void Nastaveni(bool v) {
-    if (!v) { Ukaz(vybrany); return; } V("Prazdno", false); V("Detail", false); V("PanelNastaveni", true); N<TextBlock>("Misto").Text = "Počítám…"; long[] q = await Task.Run(() => new[] { Pipeline.Velikost(Pipeline.Prace), Pipeline.Velikost(Pipeline.HotovoDir), Pipeline.Velikost(Pipeline.Prijate) });
-    N<TextBlock>("Misto").Text = "Modely " + Pipeline.Vel(q[1]) + ", fotky " + Pipeline.Vel(q[2]) + ", mezivýsledky " + Pipeline.Vel(q[0]) + ". Mezivýsledky už nejsou potřeba."; N<Button>("Uklidit").IsEnabled = q[0] > 0 && bezi == null; N<Button>("Uklidit").ToolTip = bezi != null ? "Půjde to, až doběhne výpočet" : null;
+    if (!v) { Ukaz(vybrany); return; } V("Prazdno", false); V("Detail", false); V("PanelNastaveni", true); N<TextBlock>("Misto").Text = J.T("Počítám…"); long[] q = await Task.Run(() => new[] { Pipeline.Velikost(Pipeline.Prace), Pipeline.Velikost(Pipeline.HotovoDir), Pipeline.Velikost(Pipeline.Prijate) });
+    N<TextBlock>("Misto").Text = J.T("Modely " + Pipeline.Vel(q[1]) + ", fotky " + Pipeline.Vel(q[2]) + ", mezivýsledky " + Pipeline.Vel(q[0]) + ". Mezivýsledky už nejsou potřeba."); N<Button>("Uklidit").IsEnabled = q[0] > 0 && bezi == null; N<Button>("Uklidit").ToolTip = bezi != null ? J.T("Půjde to, až doběhne výpočet") : null;
   }
   async void Uklidit() {
     if (bezi != null || !Potvrd("Smazat mezivýsledky?", "Smaže se obsah složky " + Pipeline.Prace + ", včetně záznamů z výpočtů. Nejde to vrátit. Modely a fotky zůstanou.", "Smazat", true)) return; N<Button>("Uklidit").IsEnabled = false; string ch = null;
@@ -304,12 +323,13 @@ class Okno {
 
   // ---- dialogy ----
   bool Dialog(string nadpis, UIElement obsah, string potvrzeni, bool zle, Action<Button> hotovo, UIElement prvni) {
+    nadpis = J.T(nadpis);
     var d = new Window { Title = nadpis, Owner = w.IsLoaded ? w : null, Width = 460, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = w.IsLoaded ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen, ShowInTaskbar = false, Background = Br("Panel"), Foreground = Br("Text"), FontFamily = w.FontFamily, FontSize = 14, UseLayoutRounding = true }; d.Resources.MergedDictionaries.Add(w.Resources);
     var p = new StackPanel { Margin = new Thickness(24, 20, 24, 22) }; p.Children.Add(new TextBlock { Text = nadpis, FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 14) }); p.Children.Add(obsah);
-    var t = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) }; var ok = new Button { Content = potvrzeni, IsDefault = true, Style = (Style)w.FindResource("Hlavni") }; if (zle) { ok.Background = Br("Zle"); ok.BorderBrush = Br("Zle"); }
-    ok.Click += (o, e) => d.DialogResult = true; if (hotovo != null || prvni != null || zle || potvrzeni != "Rozumím") t.Children.Add(new Button { Content = "Zpět", IsCancel = true, Margin = new Thickness(0, 0, 8, 0) }); t.Children.Add(ok); p.Children.Add(t); d.Content = p; if (hotovo != null) hotovo(ok);
+    var t = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) }; var ok = new Button { Content = J.T(potvrzeni), IsDefault = true, Style = (Style)w.FindResource("Hlavni") }; if (zle) { ok.Background = Br("Zle"); ok.BorderBrush = Br("Zle"); }
+    ok.Click += (o, e) => d.DialogResult = true; if (hotovo != null || prvni != null || zle || potvrzeni != "Rozumím") t.Children.Add(new Button { Content = J.T("Zpět"), IsCancel = true, Margin = new Thickness(0, 0, 8, 0) }); t.Children.Add(ok); p.Children.Add(t); d.Content = p; if (hotovo != null) hotovo(ok);
     d.SourceInitialized += (o, e) => { int x = 1; DwmSetWindowAttribute(new WindowInteropHelper(d).Handle, 20, ref x, 4); }; d.Loaded += (o, e) => { if (prvni != null) prvni.Focus(); else if (!zle) ok.Focus(); }; return d.ShowDialog() == true;
   }
-  bool Potvrd(string n, string t, string ano, bool zle) { return Dialog(n, new TextBlock { Text = t }, ano, zle, null, null); }
-  void Zprava(string n, string t) { Dialog(n, new TextBlock { Text = t }, "Rozumím", false, null, null); }
+  bool Potvrd(string n, string t, string ano, bool zle) { return Dialog(n, new TextBlock { Text = J.T(t) }, ano, zle, null, null); }
+  void Zprava(string n, string t) { Dialog(n, new TextBlock { Text = J.T(t) }, "Rozumím", false, null, null); }
 }

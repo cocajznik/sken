@@ -21,7 +21,7 @@ foreach ($n in $vel) { $w.Write([byte[]]$png[$n]) }; $w.Close()
 
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $ref = 'System.dll', 'System.Core.dll', 'System.Xaml.dll', 'System.Management.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll', 'Microsoft.VisualBasic.dll', 'WPF\WindowsBase.dll', 'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll', 'WPF\UIAutomationTypes.dll', 'WPF\UIAutomationProvider.dll' | ForEach-Object { "/r:$net\$_" }
-& "$net\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$tmp\3DSken.exe" "/win32icon:$tmp\ikona.ico" "/resource:$PSScriptRoot\Okno.xaml,Okno.xaml" "/resource:$tmp\ikona.png,ikona.png" $ref "$PSScriptRoot\Okno.cs" "$PSScriptRoot\Sken.cs" "$PSScriptRoot\Model.cs"
+& "$net\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$tmp\3DSken.exe" "/win32icon:$tmp\ikona.ico" "/resource:$PSScriptRoot\Okno.xaml,Okno.xaml" "/resource:$tmp\ikona.png,ikona.png" $ref "$PSScriptRoot\Okno.cs" "$PSScriptRoot\Sken.cs" "$PSScriptRoot\Model.cs" "$PSScriptRoot\Jazyk.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Překlad se nepovedl.' }
 Copy-Item "$tmp\3DSken.exe" "$Cil\3DSken.exe" -Force
 foreach ($f in 'skenuj.ps1', 'instalace.ps1', 'tvar.cs', 'prohlizec.html') { Copy-Item "$PSScriptRoot\..\pc\$f" "$Cil\$f" -Force }
